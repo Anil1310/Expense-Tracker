@@ -11296,6 +11296,12 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
             document.getElementById('main-app').classList.remove('d-none');
             const userNameDisplay = document.getElementById('user-name-display');
             if (userNameDisplay) userNameDisplay.textContent = userProfile.name;
+            window.currentUser = userProfile;
+            localStorage.setItem('currentUser', JSON.stringify(userProfile));
+            // Initialize app to load expense data
+            if (typeof window.initializeApp === 'function') {
+                window.initializeApp();
+            }
           }
           return;
         }
