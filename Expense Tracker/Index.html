@@ -330,6 +330,18 @@ Expense Tracker Pro: 2026 Frontend Code
       <!-- Alert Area -->
       <div id="alert-area"></div>
 
+      <!-- Global Sync Status Bar (shown across all pages) -->
+      <div id="global-sync-bar" class="sync-bar" style="display:none;">
+        <div class="sync-bar-content">
+          <span class="sync-bar-dot" id="sync-bar-dot"></span>
+          <span class="sync-bar-text" id="sync-bar-text">Syncing...</span>
+          <span class="sync-bar-time" id="sync-bar-time"></span>
+          <button class="sync-bar-btn" onclick="forceSync()" title="Sync Now">
+            <i class="fas fa-sync-alt"></i>
+          </button>
+        </div>
+      </div>
+
       <!-- Dashboard Page -->
       <div id="dashboard-page" class="page-content">
         <div class="header">

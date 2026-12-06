@@ -437,6 +437,14 @@ Expense Tracker Pro: 2026 JavaScript Code
     // Auto Sync Logic — Keeps laptop browser and mobile .apk 100% in sync
     function refreshDataSilently() {
         if (typeof google === 'undefined' || !google.script || !google.script.run) return;
+
+        // ── 2-WAY SYNC ──
+        // Step 1: Push any pending local changes to server first (Web → Cloud)
+        if (window.SyncEngine && window.SyncEngine.getQueue().length > 0) {
+            window.SyncEngine.processQueue();
+        }
+
+        // Step 2: Pull fresh data from server (Cloud → Web)
         const currentM = CURRENT_MONTH || MONTHS[new Date().getMonth()];
         const cacheKey = `monthly_${currentM}_${CURRENT_YEAR || 2026}`;
         google.script.run
@@ -451,9 +459,9 @@ Expense Tracker Pro: 2026 JavaScript Code
     }
     window.refreshDataSilently = refreshDataSilently;
 
-    // ── Two-Way Sync: Force sync all data ──
-    // Pushes local pending changes to Google Sheets, then pulls fresh data from server.
-    // This ensures changes made on web appear on mobile APK, and vice versa.
+    // ── Two-Way Sync: Force sync ALL data ──
+    // Pushes local pending changes to Google Sheets, then pulls fresh data for all months.
+    // Ensures changes made on web appear on mobile APK, and vice versa.
     window.forceSync = function forceSync() {
         const syncBtn = document.getElementById('sync-btn');
         const syncIndicator = document.getElementById('sync-indicator');
@@ -461,50 +469,71 @@ Expense Tracker Pro: 2026 JavaScript Code
         if (syncIndicator) syncIndicator.style.display = 'block';
 
         try {
-            // Step 1: Push any pending local changes to server first
+            // Step 1: Push any pending local changes to server first (Web → Cloud)
             if (window.SyncEngine && window.SyncEngine.getQueue().length > 0) {
                 console.log("[SyncEngine] Pushing pending changes to Google Sheets...");
                 window.SyncEngine.processQueue();
             }
 
-            // Step 2: Pull fresh data from server for current month
+            // Step 2: Pull fresh data from server for ALL months (Cloud → Web)
             if (typeof google === 'undefined' || !google.script || !google.script.run) {
                 throw new Error("Google Apps Script bridge not available");
             }
 
             const currentM = CURRENT_MONTH || MONTHS[new Date().getMonth()];
-            const cacheKey = `monthly_${currentM}_${CURRENT_YEAR || 2026}`;
 
-            // Invalidate cache so we get fresh data from server
+            // Invalidate all caches so we get fresh data from server
             if (window.expenseCache) {
-                window.expenseCache.invalidate(cacheKey);
-                window.expenseCache.invalidate(`monthly_${currentM}`);
+                window.expenseCache.invalidateAll();
             }
 
+            // Pull all data (includes all months)
             google.script.run
                 .withSuccessHandler(function (fresh) {
                     const res = fresh && fresh.result ? fresh.result : fresh;
-                    if (res && !res.error && res.tableData) {
-                        if (window.expenseCache) window.expenseCache.set(cacheKey, res);
-                        handleMonthData(res);
-                        window._lastSyncTime = Date.now();
-                        updateSyncStatusUI('synced');
-                        showModernToast("Synced", "Two-way sync complete — all devices up to date.", "success", 2000);
+                    if (res && !res.error && res.allExpenses && Array.isArray(res.allExpenses)) {
+                        // Cache all data
+                        if (window.expenseCache) window.expenseCache.set('all_data', res);
+
+                        // Also pull current month for immediate display
+                        const cacheKey = `monthly_${currentM}_${CURRENT_YEAR || 2026}`;
+                        google.script.run
+                            .withSuccessHandler(function (monthFresh) {
+                                const mRes = monthFresh && monthFresh.result ? monthFresh.result : monthFresh;
+                                if (mRes && !mRes.error && mRes.tableData) {
+                                    if (window.expenseCache) window.expenseCache.set(cacheKey, mRes);
+                                    handleMonthData(mRes);
+                                }
+                                window._lastSyncTime = Date.now();
+                                updateSyncStatusUI('synced');
+                                showModernToast("Synced", "Two-way sync complete — all devices up to date.", "success", 2000);
+                                if (syncBtn) syncBtn.classList.remove('syncing');
+                                if (syncIndicator) syncIndicator.style.display = 'none';
+                            })
+                            .withFailureHandler(function (err) {
+                                console.error("[SyncEngine] Month pull failed:", err);
+                                window._lastSyncTime = Date.now();
+                                updateSyncStatusUI('synced');
+                                showModernToast("Synced", "All data synced (monthly cache refresh pending).", "success", 2000);
+                                if (syncBtn) syncBtn.classList.remove('syncing');
+                                if (syncIndicator) syncIndicator.style.display = 'none';
+                            })
+                            .getMonthlyData(currentM);
                     } else {
                         updateSyncStatusUI('error');
                         showModernToast("Sync Warning", res ? res.error : "No data returned", "warning", 3000);
+                        if (syncBtn) syncBtn.classList.remove('syncing');
+                        if (syncIndicator) syncIndicator.style.display = 'none';
                     }
-                    if (syncBtn) syncBtn.classList.remove('syncing');
-                    if (syncIndicator) syncIndicator.style.display = 'none';
                 })
                 .withFailureHandler(function (err) {
-                    console.error("[SyncEngine] Pull failed:", err);
+                    console.error("[SyncEngine] All-data pull failed:", err);
                     updateSyncStatusUI('error');
                     showModernToast("Sync Failed", "Could not pull from Google Sheets. Will retry automatically.", "danger", 3000);
                     if (syncBtn) syncBtn.classList.remove('syncing');
                     if (syncIndicator) syncIndicator.style.display = 'none';
                 })
-                .getMonthlyData(currentM);
+                .getAllData();
         } catch (e) {
             console.error("[SyncEngine] forceSync error:", e);
             updateSyncStatusUI('error');
@@ -518,19 +547,52 @@ Expense Tracker Pro: 2026 JavaScript Code
     function updateSyncStatusUI(status) {
         const syncBtn = document.getElementById('sync-btn');
         const syncIndicator = document.getElementById('sync-indicator');
-        if (!syncBtn) return;
+        const syncBar = document.getElementById('global-sync-bar');
+        const syncBarDot = document.getElementById('sync-bar-dot');
+        const syncBarText = document.getElementById('sync-bar-text');
+        const syncBarTime = document.getElementById('sync-bar-time');
 
-        if (status === 'syncing') {
-            syncBtn.classList.add('syncing');
-            if (syncIndicator) syncIndicator.style.display = 'block';
-        } else if (status === 'synced') {
-            syncBtn.classList.remove('syncing');
-            if (syncIndicator) syncIndicator.style.display = 'none';
-            syncBtn.title = "Last synced: " + new Date().toLocaleTimeString();
-        } else if (status === 'error') {
-            syncBtn.classList.remove('syncing');
-            if (syncIndicator) syncIndicator.style.display = 'none';
-            syncBtn.title = "Sync failed — click to retry";
+        if (syncBtn) {
+            if (status === 'syncing') {
+                syncBtn.classList.add('syncing');
+                if (syncIndicator) syncIndicator.style.display = 'block';
+            } else if (status === 'synced') {
+                syncBtn.classList.remove('syncing');
+                if (syncIndicator) syncIndicator.style.display = 'none';
+                syncBtn.title = "Last synced: " + new Date().toLocaleTimeString();
+            } else if (status === 'error') {
+                syncBtn.classList.remove('syncing');
+                if (syncIndicator) syncIndicator.style.display = 'none';
+                syncBtn.title = "Sync failed — click to retry";
+            }
+        }
+
+        // Global sync bar (visible across all pages)
+        if (syncBar) {
+            if (status === 'syncing') {
+                syncBar.style.display = 'flex';
+                if (syncBarDot) {
+                    syncBarDot.className = 'sync-bar-dot sync-pending';
+                }
+                if (syncBarText) syncBarText.textContent = 'Syncing...';
+            } else if (status === 'synced') {
+                syncBar.style.display = 'flex';
+                if (syncBarDot) {
+                    syncBarDot.className = 'sync-bar-dot';
+                }
+                if (syncBarText) syncBarText.textContent = 'All synced';
+                if (syncBarTime) syncBarTime.textContent = new Date().toLocaleTimeString();
+                // Hide after 3 seconds
+                setTimeout(() => {
+                    syncBar.style.display = 'none';
+                }, 3000);
+            } else if (status === 'error') {
+                syncBar.style.display = 'flex';
+                if (syncBarDot) {
+                    syncBarDot.className = 'sync-bar-dot sync-error';
+                }
+                if (syncBarText) syncBarText.textContent = 'Sync failed — tap to retry';
+            }
         }
     }
 
