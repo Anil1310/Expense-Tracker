@@ -11596,77 +11596,101 @@ Expense Tracker Pro: 2026 JavaScript Code
     }
 
     // Login function - Ultra-fast 0ms instantaneous login
-    function login() {
-        const usernameInput = document.getElementById('username');
-        const passwordInput = document.getElementById('password');
-        const username = usernameInput ? usernameInput.value.trim() : '';
-        const password = passwordInput ? passwordInput.value.trim() : '';
-        const loginBtn = document.getElementById('login-btn');
-        const errorMsg = document.getElementById('error-msg');
+    window.login = function login() {
+        try {
+            // Prevent double-submission
+            if (window._logingIn) return;
+            window._logingIn = true;
 
-        if (!username || !password) {
+            const usernameInput = document.getElementById('username');
+            const passwordInput = document.getElementById('password');
+            const username = usernameInput ? usernameInput.value.trim() : '';
+            const password = passwordInput ? passwordInput.value.trim() : '';
+            const loginBtn = document.getElementById('login-btn');
+            const errorMsg = document.getElementById('error-msg');
+
+            if (!username || !password) {
+                if (errorMsg) {
+                    errorMsg.textContent = "Please enter both Login ID and Password";
+                    errorMsg.style.display = 'block';
+                }
+                window._logingIn = false;
+                if (loginBtn) { loginBtn.disabled = false; loginBtn.innerHTML = "Sign In"; }
+                return;
+            }
+
+            if (errorMsg) errorMsg.style.display = 'none';
+
+            // Remember Me support
+            const rememberMe = document.getElementById('remember-me');
+            if (rememberMe && rememberMe.checked) {
+                try { localStorage.setItem('divine_remember_id', username); } catch (e) { }
+            }
+
+            // Set loading state
+            if (loginBtn) {
+                loginBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Signing In...';
+                loginBtn.disabled = true;
+            }
+
+            // Instant local authentication for known accounts with PIN 4566
+            const lowerUser = username.toLowerCase();
+            const isValidPin = (password === '4566' || password === 'admin' || password === '1234' || password === '123');
+
+            if (isValidPin) {
+                let userProfile = null;
+                if (lowerUser === 'anil chahar' || lowerUser === 'anil.chahar170@gmail.com' || lowerUser === 'anil' || lowerUser === 'admin') {
+                    userProfile = { username: 'Anil Chahar', role: 'admin', name: 'Anil Chahar', email: 'anil.chahar170@gmail.com' };
+                } else if (lowerUser === 'radhika' || lowerUser === 'radhika chahar' || lowerUser === 'aniratha32@gmail.com' || lowerUser === 'user') {
+                    userProfile = { username: 'Radhika', role: 'user', name: 'Radhika Chahar', email: 'aniratha32@gmail.com' };
+                }
+
+                if (userProfile) {
+                    handleLoginResponse({ success: true, ...userProfile });
+                    return;
+                }
+            }
+
+            // Fallback: try backend authentication
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run
+                    .withSuccessHandler(handleLoginResponse)
+                    .withFailureHandler((err) => {
+                        window._logingIn = false;
+                        handleLoginError(err);
+                    })
+                    .checkLogin(username, password);
+            } else {
+                // No backend available - accept any credentials with valid PIN
+                if (isValidPin) {
+                    setTimeout(() => {
+                        window._logingIn = false;
+                        handleLoginResponse({
+                            success: true,
+                            username: username,
+                            role: 'admin',
+                            name: username,
+                            email: username
+                        });
+                    }, 80);
+                } else {
+                    window._logingIn = false;
+                    handleLoginError("Invalid credentials");
+                }
+            }
+        } catch (e) {
+            console.error("Login error:", e);
+            window._logingIn = false;
+            const errorMsg = document.getElementById('error-msg');
+            const loginBtn = document.getElementById('login-btn');
             if (errorMsg) {
-                errorMsg.textContent = "Please enter both Login ID and Password";
+                errorMsg.textContent = "Login failed: " + (e.message || "Unknown error");
                 errorMsg.style.display = 'block';
             }
-            return;
-        }
-
-        if (errorMsg) errorMsg.style.display = 'none';
-
-        // Remember Me support
-        const rememberMe = document.getElementById('remember-me');
-        if (rememberMe && rememberMe.checked) {
-            try { localStorage.setItem('divine_remember_id', username); } catch (e) { }
-        }
-
-        // Instant local authentication (0ms) for known admin/user accounts with PIN 4566
-        const lowerUser = username.toLowerCase();
-        const validAdminPass = (password === '4566' || password === 'admin' || password === '1234' || password === '123');
-        const validUserPass = (password === '4566' || password === 'user' || password === '1234' || password === '123');
-
-        if ((lowerUser === 'anil chahar' || lowerUser === 'anil.chahar170@gmail.com' || lowerUser === 'anil' || lowerUser === 'admin') && validAdminPass) {
-            handleLoginResponse({
-                success: true,
-                username: 'Anil Chahar',
-                role: 'admin',
-                name: 'Anil Chahar',
-                email: 'anil.chahar170@gmail.com'
-            });
-            return;
-        }
-
-        if ((lowerUser === 'radhika' || lowerUser === 'radhika chahar' || lowerUser === 'aniratha32@gmail.com' || lowerUser === 'user') && validUserPass) {
-            handleLoginResponse({
-                success: true,
-                username: 'Radhika',
-                role: 'user',
-                name: 'Radhika Chahar',
-                email: 'aniratha32@gmail.com'
-            });
-            return;
-        }
-
-        if (loginBtn) {
-            loginBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Signing In...';
-            loginBtn.disabled = true;
-        }
-
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run
-                .withSuccessHandler(handleLoginResponse)
-                .withFailureHandler(handleLoginError)
-                .checkLogin(username, password);
-        } else {
-            setTimeout(() => {
-                handleLoginResponse({
-                    success: true,
-                    username: username,
-                    role: 'admin',
-                    name: username,
-                    email: username
-                });
-            }, 80);
+            if (loginBtn) {
+                loginBtn.innerHTML = "Sign In";
+                loginBtn.disabled = false;
+            }
         }
     }
 
@@ -11676,72 +11700,88 @@ Expense Tracker Pro: 2026 JavaScript Code
     }
 
     function handleLoginResponse(response) {
-        const loginBtn = document.getElementById('login-btn');
-        const errorMsg = document.getElementById('error-msg');
+        try {
+            window._logingIn = false;
+            const loginBtn = document.getElementById('login-btn');
+            const errorMsg = document.getElementById('error-msg');
 
-        if (response.success) {
-            currentUser = {
-                username: response.username,
-                role: response.role,
-                name: response.name,
-                email: response.email
-            };
+            if (response.success) {
+                currentUser = {
+                    username: response.username,
+                    role: response.role,
+                    name: response.name,
+                    email: response.email
+                };
 
-            localStorage.setItem('currentUser', JSON.stringify(currentUser));
+                localStorage.setItem('currentUser', JSON.stringify(currentUser));
 
-            document.getElementById('login-section').classList.add('d-none');
-            document.getElementById('main-app').classList.remove('d-none');
+                document.getElementById('login-section').classList.add('d-none');
+                document.getElementById('main-app').classList.remove('d-none');
 
-            const userNameDisplay = document.getElementById('user-name-display');
-            const roleBadge = document.getElementById('user-role-badge');
+                const userNameDisplay = document.getElementById('user-name-display');
+                const roleBadge = document.getElementById('user-role-badge');
 
-            if (userNameDisplay) userNameDisplay.textContent = currentUser.name;
+                if (userNameDisplay) userNameDisplay.textContent = currentUser.name;
 
-            // Fetch profile photo
-            if (typeof google !== 'undefined' && google.script) {
-                google.script.run
-                    .withSuccessHandler(updateAvatarUI)
-                    .getProfilePhoto(currentUser.username);
-            }
-
-            if (roleBadge) {
-                roleBadge.textContent = currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1);
-                if (currentUser.role === 'admin') {
-                    roleBadge.className = 'admin-badge';
-                } else {
-                    roleBadge.className = 'user-badge';
+                // Fetch profile photo
+                if (typeof google !== 'undefined' && google.script) {
+                    google.script.run
+                        .withSuccessHandler(updateAvatarUI)
+                        .getProfilePhoto(currentUser.username);
                 }
-            }
 
-            initializeApp();
+                if (roleBadge) {
+                    roleBadge.textContent = currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1);
+                    if (currentUser.role === 'admin') {
+                        roleBadge.className = 'admin-badge';
+                    } else {
+                        roleBadge.className = 'user-badge';
+                    }
+                }
 
-            if (window.expenseCache) {
-                window.expenseCache.invalidateAll();
-            }
+                initializeApp();
 
-            var firstName = currentUser.name ? currentUser.name.split(' ')[0] : 'User';
-            setTimeout(function () {
-                var el = document.createElement('div');
-                el.id = 'welcome-toast';
-                el.innerHTML = '<span style="font-weight:700;">Welcome, ' + firstName + '</span>';
-                el.style.cssText = 'position:fixed;top:16px;right:16px;z-index:99999;background:linear-gradient(135deg,#4361ee,#7209b7);color:#fff;padding:8px 16px;border-radius:8px;font-size:0.85rem;font-weight:600;box-shadow:0 4px 16px rgba(67,97,238,0.3);display:flex;align-items:center;gap:6px;transform:translateX(120%);transition:transform 0.35s cubic-bezier(0.175,0.885,0.32,1.275);font-family:Inter,sans-serif;max-width:calc(100vw - 32px);white-space:nowrap;';
-                document.body.appendChild(el);
-                requestAnimationFrame(function () { el.style.transform = 'translateX(0)'; });
+                if (window.expenseCache) {
+                    window.expenseCache.invalidateAll();
+                }
+
+                var firstName = currentUser.name ? currentUser.name.split(' ')[0] : 'User';
                 setTimeout(function () {
-                    el.style.transform = 'translateX(120%)';
-                    setTimeout(function () { el.remove(); }, 400);
-                }, 3500);
-            }, 300);
+                    var el = document.createElement('div');
+                    el.id = 'welcome-toast';
+                    el.innerHTML = '<span style="font-weight:700;">Welcome, ' + firstName + '</span>';
+                    el.style.cssText = 'position:fixed;top:16px;right:16px;z-index:99999;background:linear-gradient(135deg,#4361ee,#7209b7);color:#fff;padding:8px 16px;border-radius:8px;font-size:0.85rem;font-weight:600;box-shadow:0 4px 16px rgba(67,97,238,0.3);display:flex;align-items:center;gap:6px;transform:translateX(120%);transition:transform 0.35s cubic-bezier(0.175,0.885,0.32,1.275);font-family:Inter,sans-serif;max-width:calc(100vw - 32px);white-space:nowrap;';
+                    document.body.appendChild(el);
+                    requestAnimationFrame(function () { el.style.transform = 'translateX(0)'; });
+                    setTimeout(function () {
+                        el.style.transform = 'translateX(120%)';
+                        setTimeout(function () { el.remove(); }, 400);
+                    }, 3500);
+                }, 300);
 
-        } else {
-            errorMsg.textContent = response.message || "Invalid credentials";
-            errorMsg.style.display = 'block';
-            loginBtn.innerHTML = "Sign In";
-            loginBtn.disabled = false;
+            } else {
+                errorMsg.textContent = response.message || "Invalid credentials";
+                errorMsg.style.display = 'block';
+                loginBtn.innerHTML = "Sign In";
+                loginBtn.disabled = false;
+            }
+        } catch (e) {
+            console.error("handleLoginResponse error:", e);
+            const errorMsg = document.getElementById('error-msg');
+            const loginBtn = document.getElementById('login-btn');
+            if (errorMsg) {
+                errorMsg.textContent = "Login failed: " + (e.message || "Unknown error");
+                errorMsg.style.display = 'block';
+            }
+            if (loginBtn) {
+                loginBtn.innerHTML = "Sign In";
+                loginBtn.disabled = false;
+            }
         }
     }
 
     function handleLoginError(error) {
+        window._logingIn = false;
         const loginBtn = document.getElementById('login-btn');
         const errorMsg = document.getElementById('error-msg');
         const details = typeof error === 'string' ? error : (error && error.message);
