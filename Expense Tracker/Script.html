@@ -400,6 +400,14 @@ Expense Tracker Pro: 2026 JavaScript Code
     // Initialize function
     function initializeApp() {
         initTheme();
+
+        // ── Process any pending sync queue BEFORE loading data ──
+        // Ensures entries saved (but not yet synced to Google Sheets) are pushed
+        // to the backend first, so they survive a page refresh.
+        if (window.SyncEngine && window.SyncEngine.getQueue().length > 0) {
+            window.SyncEngine.processQueue();
+        }
+
         showMonth(CURRENT_MONTH);
         loadItemsList();
         populateYearSelector();
@@ -4536,19 +4544,21 @@ Expense Tracker Pro: 2026 JavaScript Code
         // Immediately update memory cache for instant persistence across view switches
         if (window.expenseCache) {
             const cacheKey = `monthly_${monthValue}_${CURRENT_YEAR || 2026}`;
-            const cached = window.expenseCache.get(cacheKey) || window.expenseCache.get(`monthly_${monthValue}`);
-            if (cached && cached.tableData) {
-                if (!isEdit) {
-                    cached.tableData.unshift(optimisticRow);
-                } else {
-                    const rIdx = cached.tableData.findIndex(r => r && String(r[1]).trim() === String(uniqueIdValue).trim());
-                    if (rIdx > -1) {
-                        cached.tableData[rIdx] = optimisticRow;
-                    }
+            let cached = window.expenseCache.get(cacheKey) || window.expenseCache.get(`monthly_${monthValue}`);
+            if (!cached || !cached.tableData) {
+                cached = { tableData: [], totalExpenses: 0, uniqueCategories: 0, daysWithExpenses: 0 };
+            }
+            if (!isEdit) {
+                cached.tableData.unshift(optimisticRow);
+            } else {
+                const rIdx = cached.tableData.findIndex(r => r && String(r[1]).trim() === String(uniqueIdValue).trim());
+                if (rIdx > -1) {
+                    cached.tableData[rIdx] = optimisticRow;
                 }
-                cached.totalExpenses = cached.tableData.reduce((sum, r) => sum + (parseFloat(r[5]) || 0), 0);
-                window.expenseCache.set(cacheKey, cached);
-                window.expenseCache.set(`monthly_${monthValue}`, cached);
+            }
+            cached.totalExpenses = cached.tableData.reduce((sum, r) => sum + (parseFloat(r[5]) || 0), 0);
+            window.expenseCache.set(cacheKey, cached);
+            window.expenseCache.set(`monthly_${monthValue}`, cached);
             }
             window.expenseCache.invalidate('all_data');
             window.expenseCache.invalidate('consolidated_data');
