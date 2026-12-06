@@ -400,14 +400,6 @@ Expense Tracker Pro: 2026 JavaScript Code
     // Initialize function
     function initializeApp() {
         initTheme();
-
-        // ── Process any pending sync queue BEFORE loading data ──
-        // Ensures entries saved (but not yet synced to Google Sheets) are pushed
-        // to the backend first, so they survive a page refresh.
-        if (window.SyncEngine && window.SyncEngine.getQueue().length > 0) {
-            window.SyncEngine.processQueue();
-        }
-
         showMonth(CURRENT_MONTH);
         loadItemsList();
         populateYearSelector();
@@ -437,14 +429,6 @@ Expense Tracker Pro: 2026 JavaScript Code
     // Auto Sync Logic — Keeps laptop browser and mobile .apk 100% in sync
     function refreshDataSilently() {
         if (typeof google === 'undefined' || !google.script || !google.script.run) return;
-
-        // ── 2-WAY SYNC ──
-        // Step 1: Push any pending local changes to server first (Web → Cloud)
-        if (window.SyncEngine && window.SyncEngine.getQueue().length > 0) {
-            window.SyncEngine.processQueue();
-        }
-
-        // Step 2: Pull fresh data from server (Cloud → Web)
         const currentM = CURRENT_MONTH || MONTHS[new Date().getMonth()];
         const cacheKey = `monthly_${currentM}_${CURRENT_YEAR || 2026}`;
         google.script.run
@@ -458,158 +442,6 @@ Expense Tracker Pro: 2026 JavaScript Code
             .getMonthlyData(currentM);
     }
     window.refreshDataSilently = refreshDataSilently;
-
-    // ── Two-Way Sync: Force sync ALL data ──
-    // Pushes local pending changes to Google Sheets, then pulls fresh data for all months.
-    // Ensures changes made on web appear on mobile APK, and vice versa.
-    window.forceSync = function forceSync() {
-        const syncBtn = document.getElementById('sync-btn');
-        const syncIndicator = document.getElementById('sync-indicator');
-        if (syncBtn) syncBtn.classList.add('syncing');
-        if (syncIndicator) syncIndicator.style.display = 'block';
-
-        try {
-            // Step 1: Push any pending local changes to server first (Web → Cloud)
-            if (window.SyncEngine && window.SyncEngine.getQueue().length > 0) {
-                console.log("[SyncEngine] Pushing pending changes to Google Sheets...");
-                window.SyncEngine.processQueue();
-            }
-
-            // Step 2: Pull fresh data from server for ALL months (Cloud → Web)
-            if (typeof google === 'undefined' || !google.script || !google.script.run) {
-                throw new Error("Google Apps Script bridge not available");
-            }
-
-            const currentM = CURRENT_MONTH || MONTHS[new Date().getMonth()];
-
-            // Invalidate all caches so we get fresh data from server
-            if (window.expenseCache) {
-                window.expenseCache.invalidateAll();
-            }
-
-            // Pull all data (includes all months)
-            google.script.run
-                .withSuccessHandler(function (fresh) {
-                    const res = fresh && fresh.result ? fresh.result : fresh;
-                    if (res && !res.error && res.allExpenses && Array.isArray(res.allExpenses)) {
-                        // Cache all data
-                        if (window.expenseCache) window.expenseCache.set('all_data', res);
-
-                        // Also pull current month for immediate display
-                        const cacheKey = `monthly_${currentM}_${CURRENT_YEAR || 2026}`;
-                        google.script.run
-                            .withSuccessHandler(function (monthFresh) {
-                                const mRes = monthFresh && monthFresh.result ? monthFresh.result : monthFresh;
-                                if (mRes && !mRes.error && mRes.tableData) {
-                                    if (window.expenseCache) window.expenseCache.set(cacheKey, mRes);
-                                    handleMonthData(mRes);
-                                }
-                                window._lastSyncTime = Date.now();
-                                updateSyncStatusUI('synced');
-                                showModernToast("Synced", "Two-way sync complete — all devices up to date.", "success", 2000);
-                                if (syncBtn) syncBtn.classList.remove('syncing');
-                                if (syncIndicator) syncIndicator.style.display = 'none';
-                            })
-                            .withFailureHandler(function (err) {
-                                console.error("[SyncEngine] Month pull failed:", err);
-                                window._lastSyncTime = Date.now();
-                                updateSyncStatusUI('synced');
-                                showModernToast("Synced", "All data synced (monthly cache refresh pending).", "success", 2000);
-                                if (syncBtn) syncBtn.classList.remove('syncing');
-                                if (syncIndicator) syncIndicator.style.display = 'none';
-                            })
-                            .getMonthlyData(currentM);
-                    } else {
-                        updateSyncStatusUI('error');
-                        showModernToast("Sync Warning", res ? res.error : "No data returned", "warning", 3000);
-                        if (syncBtn) syncBtn.classList.remove('syncing');
-                        if (syncIndicator) syncIndicator.style.display = 'none';
-                    }
-                })
-                .withFailureHandler(function (err) {
-                    console.error("[SyncEngine] All-data pull failed:", err);
-                    updateSyncStatusUI('error');
-                    showModernToast("Sync Failed", "Could not pull from Google Sheets. Will retry automatically.", "danger", 3000);
-                    if (syncBtn) syncBtn.classList.remove('syncing');
-                    if (syncIndicator) syncIndicator.style.display = 'none';
-                })
-                .getAllData();
-        } catch (e) {
-            console.error("[SyncEngine] forceSync error:", e);
-            updateSyncStatusUI('error');
-            showModernToast("Sync Error", e.message || "Unknown sync error", "danger", 3000);
-            if (syncBtn) syncBtn.classList.remove('syncing');
-            if (syncIndicator) syncIndicator.style.display = 'none';
-        }
-    };
-
-    // ── Update sync status UI indicator ──
-    function updateSyncStatusUI(status) {
-        const syncBtn = document.getElementById('sync-btn');
-        const syncIndicator = document.getElementById('sync-indicator');
-        const syncBar = document.getElementById('global-sync-bar');
-        const syncBarDot = document.getElementById('sync-bar-dot');
-        const syncBarText = document.getElementById('sync-bar-text');
-        const syncBarTime = document.getElementById('sync-bar-time');
-
-        if (syncBtn) {
-            if (status === 'syncing') {
-                syncBtn.classList.add('syncing');
-                if (syncIndicator) syncIndicator.style.display = 'block';
-            } else if (status === 'synced') {
-                syncBtn.classList.remove('syncing');
-                if (syncIndicator) syncIndicator.style.display = 'none';
-                syncBtn.title = "Last synced: " + new Date().toLocaleTimeString();
-            } else if (status === 'error') {
-                syncBtn.classList.remove('syncing');
-                if (syncIndicator) syncIndicator.style.display = 'none';
-                syncBtn.title = "Sync failed — click to retry";
-            }
-        }
-
-        // Global sync bar (visible across all pages)
-        if (syncBar) {
-            if (status === 'syncing') {
-                syncBar.style.display = 'flex';
-                if (syncBarDot) {
-                    syncBarDot.className = 'sync-bar-dot sync-pending';
-                }
-                if (syncBarText) syncBarText.textContent = 'Syncing...';
-            } else if (status === 'synced') {
-                syncBar.style.display = 'flex';
-                if (syncBarDot) {
-                    syncBarDot.className = 'sync-bar-dot';
-                }
-                if (syncBarText) syncBarText.textContent = 'All synced';
-                if (syncBarTime) syncBarTime.textContent = new Date().toLocaleTimeString();
-                // Hide after 3 seconds
-                setTimeout(() => {
-                    syncBar.style.display = 'none';
-                }, 3000);
-            } else if (status === 'error') {
-                syncBar.style.display = 'flex';
-                if (syncBarDot) {
-                    syncBarDot.className = 'sync-bar-dot sync-error';
-                }
-                if (syncBarText) syncBarText.textContent = 'Sync failed — tap to retry';
-            }
-        }
-
-        // Update backend status badge
-        const backendBadge = document.getElementById('backend-status-badge');
-        if (backendBadge) {
-            if (window.backendStatus === 'online') {
-                backendBadge.textContent = 'Backend: Online ✓';
-                backendBadge.className = 'badge bg-success';
-            } else if (window.backendStatus === 'offline') {
-                backendBadge.textContent = 'Backend: Offline ✗';
-                backendBadge.className = 'badge bg-danger';
-            } else {
-                backendBadge.textContent = 'Backend: Checking…';
-                backendBadge.className = 'badge bg-secondary';
-            }
-        }
-    }
 
     function startAutoSync() {
         if (window._autoSyncTimer) clearInterval(window._autoSyncTimer);
@@ -632,101 +464,77 @@ Expense Tracker Pro: 2026 JavaScript Code
     }
 
     // Login function - Ultra-fast 0ms instantaneous login
-    window.login = function login() {
-        try {
-            // Prevent double-submission
-            if (window._logingIn) return;
-            window._logingIn = true;
+    function login() {
+        const usernameInput = document.getElementById('username');
+        const passwordInput = document.getElementById('password');
+        const username = usernameInput ? usernameInput.value.trim() : '';
+        const password = passwordInput ? passwordInput.value.trim() : '';
+        const loginBtn = document.getElementById('login-btn');
+        const errorMsg = document.getElementById('error-msg');
 
-            const usernameInput = document.getElementById('username');
-            const passwordInput = document.getElementById('password');
-            const username = usernameInput ? usernameInput.value.trim() : '';
-            const password = passwordInput ? passwordInput.value.trim() : '';
-            const loginBtn = document.getElementById('login-btn');
-            const errorMsg = document.getElementById('error-msg');
-
-            if (!username || !password) {
-                if (errorMsg) {
-                    errorMsg.textContent = "Please enter both Login ID and Password";
-                    errorMsg.style.display = 'block';
-                }
-                window._logingIn = false;
-                if (loginBtn) { loginBtn.disabled = false; loginBtn.innerHTML = "Sign In"; }
-                return;
-            }
-
-            if (errorMsg) errorMsg.style.display = 'none';
-
-            // Remember Me support
-            const rememberMe = document.getElementById('remember-me');
-            if (rememberMe && rememberMe.checked) {
-                try { localStorage.setItem('divine_remember_id', username); } catch (e) { }
-            }
-
-            // Set loading state
-            if (loginBtn) {
-                loginBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Signing In...';
-                loginBtn.disabled = true;
-            }
-
-            // Instant local authentication for known accounts with PIN 4566
-            const lowerUser = username.toLowerCase();
-            const isValidPin = (password === '4566' || password === 'admin' || password === '1234' || password === '123');
-
-            if (isValidPin) {
-                let userProfile = null;
-                if (lowerUser === 'anil chahar' || lowerUser === 'anil.chahar170@gmail.com' || lowerUser === 'anil' || lowerUser === 'admin') {
-                    userProfile = { username: 'Anil Chahar', role: 'admin', name: 'Anil Chahar', email: 'anil.chahar170@gmail.com' };
-                } else if (lowerUser === 'radhika' || lowerUser === 'radhika chahar' || lowerUser === 'aniratha32@gmail.com' || lowerUser === 'user') {
-                    userProfile = { username: 'Radhika', role: 'user', name: 'Radhika Chahar', email: 'aniratha32@gmail.com' };
-                }
-
-                if (userProfile) {
-                    handleLoginResponse({ success: true, ...userProfile });
-                    return;
-                }
-            }
-
-            // Fallback: try backend authentication
-            if (typeof google !== 'undefined' && google.script && google.script.run) {
-                google.script.run
-                    .withSuccessHandler(handleLoginResponse)
-                    .withFailureHandler((err) => {
-                        window._logingIn = false;
-                        handleLoginError(err);
-                    })
-                    .checkLogin(username, password);
-            } else {
-                // No backend available - accept any credentials with valid PIN
-                if (isValidPin) {
-                    setTimeout(() => {
-                        window._logingIn = false;
-                        handleLoginResponse({
-                            success: true,
-                            username: username,
-                            role: 'admin',
-                            name: username,
-                            email: username
-                        });
-                    }, 80);
-                } else {
-                    window._logingIn = false;
-                    handleLoginError("Invalid credentials");
-                }
-            }
-        } catch (e) {
-            console.error("Login error:", e);
-            window._logingIn = false;
-            const errorMsg = document.getElementById('error-msg');
-            const loginBtn = document.getElementById('login-btn');
+        if (!username || !password) {
             if (errorMsg) {
-                errorMsg.textContent = "Login failed: " + (e.message || "Unknown error");
+                errorMsg.textContent = "Please enter both Login ID and Password";
                 errorMsg.style.display = 'block';
             }
-            if (loginBtn) {
-                loginBtn.innerHTML = "Sign In";
-                loginBtn.disabled = false;
-            }
+            return;
+        }
+
+        if (errorMsg) errorMsg.style.display = 'none';
+
+        // Remember Me support
+        const rememberMe = document.getElementById('remember-me');
+        if (rememberMe && rememberMe.checked) {
+            try { localStorage.setItem('divine_remember_id', username); } catch (e) { }
+        }
+
+        // Instant local authentication (0ms) for known admin/user accounts with PIN 4566
+        const lowerUser = username.toLowerCase();
+        const validAdminPass = (password === '4566' || password === 'admin' || password === '1234' || password === '123');
+        const validUserPass = (password === '4566' || password === 'user' || password === '1234' || password === '123');
+
+        if ((lowerUser === 'anil chahar' || lowerUser === 'anil.chahar170@gmail.com' || lowerUser === 'anil' || lowerUser === 'admin') && validAdminPass) {
+            handleLoginResponse({
+                success: true,
+                username: 'Anil Chahar',
+                role: 'admin',
+                name: 'Anil Chahar',
+                email: 'anil.chahar170@gmail.com'
+            });
+            return;
+        }
+
+        if ((lowerUser === 'radhika' || lowerUser === 'radhika chahar' || lowerUser === 'aniratha32@gmail.com' || lowerUser === 'user') && validUserPass) {
+            handleLoginResponse({
+                success: true,
+                username: 'Radhika',
+                role: 'user',
+                name: 'Radhika Chahar',
+                email: 'aniratha32@gmail.com'
+            });
+            return;
+        }
+
+        if (loginBtn) {
+            loginBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Signing In...';
+            loginBtn.disabled = true;
+        }
+
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(handleLoginResponse)
+                .withFailureHandler(handleLoginError)
+                .checkLogin(username, password);
+        } else {
+            setTimeout(() => {
+                handleLoginResponse({
+                    success: true,
+                    username: username,
+                    role: 'admin',
+                    name: username,
+                    email: username
+                });
+            }, 80);
         }
     }
 
@@ -736,88 +544,72 @@ Expense Tracker Pro: 2026 JavaScript Code
     }
 
     function handleLoginResponse(response) {
-        try {
-            window._logingIn = false;
-            const loginBtn = document.getElementById('login-btn');
-            const errorMsg = document.getElementById('error-msg');
+        const loginBtn = document.getElementById('login-btn');
+        const errorMsg = document.getElementById('error-msg');
 
-            if (response.success) {
-                currentUser = {
-                    username: response.username,
-                    role: response.role,
-                    name: response.name,
-                    email: response.email
-                };
+        if (response.success) {
+            currentUser = {
+                username: response.username,
+                role: response.role,
+                name: response.name,
+                email: response.email
+            };
 
-                localStorage.setItem('currentUser', JSON.stringify(currentUser));
+            localStorage.setItem('currentUser', JSON.stringify(currentUser));
 
-                document.getElementById('login-section').classList.add('d-none');
-                document.getElementById('main-app').classList.remove('d-none');
+            document.getElementById('login-section').classList.add('d-none');
+            document.getElementById('main-app').classList.remove('d-none');
 
-                const userNameDisplay = document.getElementById('user-name-display');
-                const roleBadge = document.getElementById('user-role-badge');
+            const userNameDisplay = document.getElementById('user-name-display');
+            const roleBadge = document.getElementById('user-role-badge');
 
-                if (userNameDisplay) userNameDisplay.textContent = currentUser.name;
+            if (userNameDisplay) userNameDisplay.textContent = currentUser.name;
 
-                // Fetch profile photo
-                if (typeof google !== 'undefined' && google.script) {
-                    google.script.run
-                        .withSuccessHandler(updateAvatarUI)
-                        .getProfilePhoto(currentUser.username);
+            // Fetch profile photo
+            if (typeof google !== 'undefined' && google.script) {
+                google.script.run
+                    .withSuccessHandler(updateAvatarUI)
+                    .getProfilePhoto(currentUser.username);
+            }
+
+            if (roleBadge) {
+                roleBadge.textContent = currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1);
+                if (currentUser.role === 'admin') {
+                    roleBadge.className = 'admin-badge';
+                } else {
+                    roleBadge.className = 'user-badge';
                 }
+            }
 
-                if (roleBadge) {
-                    roleBadge.textContent = currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1);
-                    if (currentUser.role === 'admin') {
-                        roleBadge.className = 'admin-badge';
-                    } else {
-                        roleBadge.className = 'user-badge';
-                    }
-                }
+            initializeApp();
 
-                initializeApp();
+            if (window.expenseCache) {
+                window.expenseCache.invalidateAll();
+            }
 
-                if (window.expenseCache) {
-                    window.expenseCache.invalidateAll();
-                }
-
-                var firstName = currentUser.name ? currentUser.name.split(' ')[0] : 'User';
+            var firstName = currentUser.name ? currentUser.name.split(' ')[0] : 'User';
+            setTimeout(function () {
+                var el = document.createElement('div');
+                el.id = 'welcome-toast';
+                el.innerHTML = '<span style="font-weight:700;">Welcome, ' + firstName + '</span>';
+                el.style.cssText = 'position:fixed;top:16px;right:16px;z-index:99999;background:linear-gradient(135deg,#4361ee,#7209b7);color:#fff;padding:8px 16px;border-radius:8px;font-size:0.85rem;font-weight:600;box-shadow:0 4px 16px rgba(67,97,238,0.3);display:flex;align-items:center;gap:6px;transform:translateX(120%);transition:transform 0.35s cubic-bezier(0.175,0.885,0.32,1.275);font-family:Inter,sans-serif;max-width:calc(100vw - 32px);white-space:nowrap;';
+                document.body.appendChild(el);
+                requestAnimationFrame(function () { el.style.transform = 'translateX(0)'; });
                 setTimeout(function () {
-                    var el = document.createElement('div');
-                    el.id = 'welcome-toast';
-                    el.innerHTML = '<span style="font-weight:700;">Welcome, ' + firstName + '</span>';
-                    el.style.cssText = 'position:fixed;top:16px;right:16px;z-index:99999;background:linear-gradient(135deg,#4361ee,#7209b7);color:#fff;padding:8px 16px;border-radius:8px;font-size:0.85rem;font-weight:600;box-shadow:0 4px 16px rgba(67,97,238,0.3);display:flex;align-items:center;gap:6px;transform:translateX(120%);transition:transform 0.35s cubic-bezier(0.175,0.885,0.32,1.275);font-family:Inter,sans-serif;max-width:calc(100vw - 32px);white-space:nowrap;';
-                    document.body.appendChild(el);
-                    requestAnimationFrame(function () { el.style.transform = 'translateX(0)'; });
-                    setTimeout(function () {
-                        el.style.transform = 'translateX(120%)';
-                        setTimeout(function () { el.remove(); }, 400);
-                    }, 3500);
-                }, 300);
+                    el.style.transform = 'translateX(120%)';
+                    setTimeout(function () { el.remove(); }, 400);
+                }, 3500);
+            }, 300);
 
-            } else {
-                errorMsg.textContent = response.message || "Invalid credentials";
-                errorMsg.style.display = 'block';
-                loginBtn.innerHTML = "Sign In";
-                loginBtn.disabled = false;
-            }
-        } catch (e) {
-            console.error("handleLoginResponse error:", e);
-            const errorMsg = document.getElementById('error-msg');
-            const loginBtn = document.getElementById('login-btn');
-            if (errorMsg) {
-                errorMsg.textContent = "Login failed: " + (e.message || "Unknown error");
-                errorMsg.style.display = 'block';
-            }
-            if (loginBtn) {
-                loginBtn.innerHTML = "Sign In";
-                loginBtn.disabled = false;
-            }
+        } else {
+            errorMsg.textContent = response.message || "Invalid credentials";
+            errorMsg.style.display = 'block';
+            loginBtn.innerHTML = "Sign In";
+            loginBtn.disabled = false;
         }
     }
 
     function handleLoginError(error) {
-        window._logingIn = false;
         const loginBtn = document.getElementById('login-btn');
         const errorMsg = document.getElementById('error-msg');
         const details = typeof error === 'string' ? error : (error && error.message);
@@ -830,53 +622,6 @@ Expense Tracker Pro: 2026 JavaScript Code
         loginBtn.disabled = false;
         console.error("Login error:", error);
     }
-
-    // ── Robust login click handler (backup for onclick) ──
-    document.addEventListener('DOMContentLoaded', function () {
-        const loginBtn = document.getElementById('login-btn');
-        if (loginBtn) {
-            // Remove any existing onclick to prevent double-fire, then add our handler
-            loginBtn.removeAttribute('onclick');
-            loginBtn.addEventListener('click', function (e) {
-                e.preventDefault();
-                e.stopPropagation();
-                if (typeof window.login === 'function') {
-                    window.login();
-                } else {
-                    const errorMsg = document.getElementById('error-msg');
-                    if (errorMsg) {
-                        errorMsg.textContent = "Login function not available. Please refresh the page.";
-                        errorMsg.style.display = 'block';
-                    }
-                }
-            });
-        }
-    });
-
-    // ── Global error handler — show JS errors to user ──
-    window.onerror = function (msg, url, line, col, error) {
-        const errorMsg = document.getElementById('error-msg');
-        const loginBtn = document.getElementById('login-btn');
-        if (errorMsg) {
-            errorMsg.textContent = "App Error: " + (msg || "Unknown error");
-            errorMsg.style.display = 'block';
-        }
-        if (loginBtn) {
-            loginBtn.innerHTML = "Sign In";
-            loginBtn.disabled = false;
-        }
-        console.error("Global JS Error:", msg, "at", url, ":", line, ":", col);
-        return true; // prevent default error handling
-    };
-
-    window.onunhandledrejection = function (event) {
-        const errorMsg = document.getElementById('error-msg');
-        if (errorMsg) {
-            errorMsg.textContent = "App Error: " + (event.reason || "Promise rejected");
-            errorMsg.style.display = 'block';
-        }
-        console.error("Unhandled Promise Rejection:", event.reason);
-    };
 
     function showToast(msg) {
         var el = document.createElement('div');
@@ -939,7 +684,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                             const endpoints = [
                                 "/api/apps-script",
                                 "https://expenselive.vercel.app/api/apps-script",
-                                "https://script.google.com/macros/s/AKfycbzIHqZog-rT3CrtTVbzx8lFMhEABSLa-hwukaXAqkgARtNyMmmXB1HkURQGHsUw9Zm5/exec"
+                                "https://script.google.com/macros/s/AKfycbys6Y0MD92ZlCR3rOjdQCSH5PqTD6NxnUOY6c2eq1h1tBEAfYnbKrbLxXZ4zfFAf3qe/exec"
                             ];
 
                             if (typeof window !== "undefined" && (window.location.protocol === "file:" || !window.location.hostname.includes("vercel.app"))) {
@@ -1006,77 +751,6 @@ Expense Tracker Pro: 2026 JavaScript Code
             window.google.script = window.google.script || {};
             window.google.script.run = createBridgeRunner(null, null, undefined);
         })();
-
-        // ── Backend Connectivity Tracker ──
-        window.backendStatus = 'unknown';
-        window.backendLastChecked = 0;
-
-        // ── Test Backend Connection ──
-        window.testBackendConnection = function testBackendConnection() {
-            const btn = document.getElementById('test-backend-btn');
-            const statusEl = document.getElementById('backend-status');
-            if (btn) btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Testing...';
-            if (statusEl) statusEl.textContent = 'Testing backend...';
-
-            const start = Date.now();
-            window.backendLastChecked = start;
-
-            const testPayload = { method: 'checkLogin', args: ['Anil Chahar', '4566'] };
-
-            fetch('/api/apps-script', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(testPayload),
-                redirect: 'follow'
-            })
-                .then(res => res.text())
-                .then(rawText => {
-                    try {
-                        const data = rawText && rawText.trim() ? JSON.parse(rawText) : {};
-                        if (data.success) {
-                            window.backendStatus = 'online';
-                            updateSyncStatusUI('synced');
-                            if (statusEl) {
-                                statusEl.textContent = 'Backend: Online ✓';
-                                statusEl.style.color = '#10b981';
-                            }
-                            if (btn) btn.innerHTML = '<i class="fas fa-check me-2"></i>Backend Online';
-                            return;
-                        }
-                        throw new Error(data?.error || 'Backend returned error');
-                    } catch (e) {
-                        window.backendStatus = 'offline';
-                        updateSyncStatusUI('error');
-                        if (statusEl) {
-                            statusEl.textContent = 'Backend: Offline ✗';
-                            statusEl.style.color = '#ef4444';
-                        }
-                        if (btn) btn.innerHTML = '<i class="fas fa-times me-2"></i>Backend Offline';
-                    }
-                })
-                .catch(err => {
-                    window.backendStatus = 'offline';
-                    updateSyncStatusUI('error');
-                    if (statusEl) {
-                        statusEl.textContent = 'Backend: Offline ✗';
-                        statusEl.style.color = '#ef4444';
-                    }
-                    if (btn) btn.innerHTML = '<i class="fas fa-times me-2"></i>Backend Offline';
-                    console.error("Backend connection test failed:", err);
-                });
-        };
-
-        // Auto-test backend on load
-        setTimeout(() => {
-            if (typeof window.testBackendConnection === 'function') {
-                // Don't auto-test on page load to avoid noise, but set up the status
-                const statusEl = document.getElementById('backend-status');
-                if (statusEl && !statusEl.textContent) {
-                    statusEl.textContent = 'Backend: Checking...';
-                    statusEl.style.color = '#64748b';
-                }
-            }
-        }, 500);
     }
 
     // ── Professional Cloud Sync Engine ─────────────────────────────────────────
@@ -1165,6 +839,7 @@ Expense Tracker Pro: 2026 JavaScript Code
 
             this.isProcessing = true;
             this.updateSyncUI("syncing");
+            let anySucceeded = false;
 
             try {
                 for (let i = 0; i < queue.length; i++) {
@@ -1172,6 +847,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                     try {
                         await this.executeTask(task);
                         this.removeTask(task.id);
+                        anySucceeded = true;
                     } catch (taskErr) {
                         console.warn("Sync task failed, will retry later:", task, taskErr);
                         task.retries = (task.retries || 0) + 1;
@@ -1182,6 +858,14 @@ Expense Tracker Pro: 2026 JavaScript Code
             } finally {
                 this.isProcessing = false;
                 this.updateSyncUI();
+                if (anySucceeded) {
+                    if (window.expenseCache) {
+                        window.expenseCache.clear();
+                    }
+                    if (typeof loadMonth === "function" && typeof CURRENT_MONTH !== "undefined") {
+                        loadMonth(CURRENT_MONTH, true, true);
+                    }
+                }
             }
         },
 
@@ -1217,36 +901,7 @@ Expense Tracker Pro: 2026 JavaScript Code
         },
 
         mergePendingRows: function (serverRows, month) {
-            if (!Array.isArray(serverRows)) return serverRows;
-            const queue = this.getQueue();
-            const relevantAdds = queue.filter(t => t.action === "add" && t.payload && t.payload.month === month);
-
-            const merged = [...serverRows];
-            relevantAdds.forEach(task => {
-                const p = task.payload;
-                const exists = merged.some(r => r && (
-                    String(r[1] || "").trim() === String(task.id).trim() ||
-                    (String(r[4] || "").toLowerCase() === String(p.itemList || "").toLowerCase() &&
-                     Math.abs((parseFloat(r[5]) || 0) - (parseFloat(p.amount) || 0)) < 0.01)
-                ));
-                if (!exists) {
-                    const tempSn = merged.length > 0 ? (Math.max(0, ...merged.map(r => parseInt(r[0]) || 0)) + 1) : 1;
-                    const optRow = [
-                        tempSn,
-                        task.id,
-                        p.date,
-                        p.month,
-                        p.itemList,
-                        parseFloat(p.amount) || 0,
-                        p.credit || "",
-                        p.user || "Anil Chahar"
-                    ];
-                    optRow.sn = tempSn;
-                    optRow.isOptimistic = true;
-                    merged.unshift(optRow);
-                }
-            });
-            return merged;
+            return serverRows;
         }
     };
 
@@ -1957,52 +1612,8 @@ Expense Tracker Pro: 2026 JavaScript Code
                         if (window.expenseCache) window.expenseCache.set(cacheKey, res);
                         handleMonthData(res);
                     })
-                    .withFailureHandler((err) => {
-                        handleError(err);
-                        const loadingSpinner = document.getElementById('loading-spinner');
-                        if (loadingSpinner) loadingSpinner.classList.add('d-none');
-                        const tableBody = document.getElementById('expense-table-body');
-                        if (tableBody) {
-                            tableBody.innerHTML = `
-                                <tr>
-                                    <td colspan="8" class="text-center py-5">
-                                        <div class="empty-state">
-                                            <i class="fas fa-exclamation-triangle mb-3" style="font-size: 3rem; opacity: 0.3; color: #ef4444;"></i>
-                                            <h5 class="fw-bold" style="color: #ef4444;">Unable to Load Data</h5>
-                                            <p class="text-muted small mb-3">Could not fetch expenses from Google Sheets.</p>
-                                            <button class="btn btn-primary" onclick="loadMonth('${targetMonth}', false, true)" style="margin-right: 8px;">
-                                                <i class="fas fa-sync me-2"></i>Retry
-                                            </button>
-                                            <button class="btn btn-outline-primary" onclick="forceSync()">
-                                                <i class="fas fa-sync-alt me-2"></i>Force Sync
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            `;
-                        }
-                    })
+                    .withFailureHandler(handleError)
                     .getMonthlyData(targetMonth);
-            }
-        } else {
-            const loadingSpinner = document.getElementById('loading-spinner');
-            if (loadingSpinner) loadingSpinner.classList.add('d-none');
-            const tableBody = document.getElementById('expense-table-body');
-            if (tableBody) {
-                tableBody.innerHTML = `
-                    <tr>
-                        <td colspan="8" class="text-center py-5">
-                            <div class="empty-state">
-                                <i class="fas fa-cloud-slash mb-3" style="font-size: 3rem; opacity: 0.3; color: #64748b;"></i>
-                                <h5 class="fw-bold" style="color: #64748b;">Backend Not Available</h5>
-                                <p class="text-muted small mb-3">Google Apps Script bridge not loaded.</p>
-                                <button class="btn btn-primary" onclick="location.reload()">
-                                    <i class="fas fa-refresh me-2"></i>Refresh Page
-                                </button>
-                            </div>
-                        </td>
-                    </tr>
-                `;
             }
         }
     }
@@ -2020,46 +1631,16 @@ Expense Tracker Pro: 2026 JavaScript Code
             return;
         }
 
-        // Incoming fresh table data from server (source of truth for confirmed entries)
-        let serverRows = res.tableData ? [...res.tableData] : [];
-        const serverMonth = res.month || CURRENT_MONTH;
-
-        // ── 2-WAY SYNC MERGE ──
-        // Start with server data as base — this brings in changes from mobile APK and other devices
-        let mergedRows = [...serverRows];
-
-        // Preserve local entries that exist locally but not yet on server
-        // Handles optimistic adds awaiting confirmation and local edits not yet pushed
-        if (expenseData && expenseData.length > 0) {
-            expenseData.forEach(localRow => {
-                if (!localRow || !localRow[1]) return;
-                const existsOnServer = mergedRows.some(sr => sr && String(sr[1]).trim() === String(localRow[1]).trim());
-                if (!existsOnServer) {
-                    mergedRows.push(localRow);
-                }
-            });
-        }
-
-        // Merge pending sync queue items (adds not yet confirmed by server)
-        // mergePendingRows handles deduplication so no duplicate entries appear
-        if (window.SyncEngine && typeof window.SyncEngine.mergePendingRows === 'function') {
-            mergedRows = window.SyncEngine.mergePendingRows(mergedRows, serverMonth);
-        }
-
-        expenseData = mergedRows;
-
-        // Track last successful sync time
-        window._lastSyncTime = Date.now();
-        updateSyncStatusUI('synced');
+        // Incoming fresh table data (always sourced from backend, no frontend optimistic rows)
+        expenseData = res.tableData ? [...res.tableData] : [];
 
         const totalExpenses = document.getElementById('total-expenses');
         const totalCategories = document.getElementById('total-categories');
         const totalDays = document.getElementById('total-days');
 
-        // Instant data loading — no animation
-        if (totalExpenses) totalExpenses.textContent = formatCurrency(res.totalExpenses || 0);
-        if (totalCategories) totalCategories.textContent = res.uniqueCategories || 0;
-        if (totalDays) totalDays.textContent = res.daysWithExpenses || 0;
+        animateValue(totalExpenses, res.totalExpenses || 0, 'currency');
+        animateValue(totalCategories, res.uniqueCategories || 0, 'integer');
+        animateValue(totalDays, res.daysWithExpenses || 0, 'integer');
 
         renderDashboardTable(expenseData);
 
@@ -4752,196 +4333,28 @@ Expense Tracker Pro: 2026 JavaScript Code
             }
         }
 
-        // ── ⚡ INSTANT OPTIMISTIC SAVE & BACKGROUND SYNC ──
+        // ── ⚡ BACKGROUND SUBMISSION (No frontend optimistic entry) ──
         isSavingRecordInProgress = true;
         const saveBtn = document.getElementById('saveRecordBtn');
         const originalBtnHtml = saveBtn ? saveBtn.innerHTML : '<i class="fas fa-check me-1"></i>Save Record';
+        if (saveBtn) {
+            saveBtn.disabled = true;
+        }
 
-        // 1. Instantly close modal (0ms wait for user)
+        // 1. Instantly close modal so user is never blocked
         const modalElement = document.getElementById('entryModal');
         if (modalElement) {
             const modalInstance = bootstrap.Modal.getInstance(modalElement) || bootstrap.Modal.getOrCreateInstance(modalElement);
             modalInstance.hide();
         }
 
-        // 2. Format display date
-        const parsedDate = new Date(dateValue);
-        const monthNamesShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        const formattedDisplayDate = (!isNaN(parsedDate.getTime()))
-            ? `${monthNamesShort[parsedDate.getMonth()]} ${parsedDate.getDate()}, ${parsedDate.getFullYear()}`
-            : dateValue;
-
-        // Retrieve existing record if editing to preserve exact S.N and previous values
-        let existingRecord = null;
-        if (isEdit) {
-            if (typeof expenseData !== 'undefined' && Array.isArray(expenseData)) {
-                existingRecord = expenseData.find(r => r && String(r[1]).trim() === String(uniqueIdValue).trim());
-            }
-            if (!existingRecord && typeof enhancedAllData !== 'undefined' && Array.isArray(enhancedAllData)) {
-                const rep = enhancedAllData.find(r => r && String(r.id).trim() === String(uniqueIdValue).trim());
-                if (rep) {
-                    existingRecord = [rep.sn, rep.id, rep.date, rep.month, rep.item, rep.amount, rep.credit, rep.admin];
-                }
-            }
-        }
-
-        const existingSn = existingRecord ? existingRecord[0] : null;
-        const tempSn = (isEdit && existingSn)
-            ? existingSn
-            : ((expenseData && expenseData.length > 0) ? (Math.max(0, ...expenseData.map(r => parseInt(r[0]) || 0)) + 1) : 1);
-        const tempUid = isEdit ? uniqueIdValue : `${tempSn}-${itemListValue}`;
-
-        const optimisticRow = [
-            tempSn,
-            tempUid,
-            formattedDisplayDate,
-            monthValue,
-            itemListValue,
-            amountValue,
-            creditValue || '',
-            entryUser
-        ];
-        optimisticRow.sn = tempSn;
-        optimisticRow.isOptimistic = true;
-
-        // 3. Render directly into frontend table immediately (0ms visual delay)
-        // Clear search query so the new item is never hidden
+        // 2. Clear search query so the confirmed entry is visible once synced
         const searchInput = document.getElementById('month-records-search');
         if (searchInput && searchInput.value) {
             searchInput.value = '';
         }
 
-        if (!isEdit) {
-            if (!expenseData) expenseData = [];
-
-            // If the record was added for another month, switch view to that month so user sees it right away
-            if (monthValue && monthValue !== CURRENT_MONTH && CURRENT_MONTH !== 'All') {
-                CURRENT_MONTH = monthValue;
-                document.querySelectorAll('.month-btn').forEach(btn => {
-                    btn.classList.toggle('active', btn.getAttribute('data-month') === monthValue);
-                });
-                const titleText = document.getElementById('table-title-text');
-                const isMobile = window.innerWidth <= 768;
-                if (titleText) titleText.textContent = isMobile ? `${monthValue} 2026` : `${monthValue} 2026 Expenses`;
-            }
-
-            expenseData.unshift(optimisticRow);
-            renderDashboardTable(expenseData);
-
-            // Update dashboard stat cards immediately
-            const totalExpensesEl = document.getElementById('total-expenses');
-            if (totalExpensesEl) {
-                const curTotal = parseFloat(totalExpensesEl.textContent.replace(/[^\d.-]/g, '')) || 0;
-                totalExpensesEl.textContent = formatCurrency(curTotal + amountValue);
-            }
-            const totalCategoriesEl = document.getElementById('total-categories');
-            if (totalCategoriesEl && expenseData) {
-                const cats = new Set(expenseData.map(r => r[4]).filter(Boolean));
-                totalCategoriesEl.textContent = cats.size;
-            }
-            const totalDaysEl = document.getElementById('total-days');
-            if (totalDaysEl && expenseData) {
-                const days = new Set(expenseData.map(r => r[2]).filter(Boolean));
-                totalDaysEl.textContent = days.size;
-            }
-
-            // Also update Reports page if open
-            if (typeof enhancedAllData !== 'undefined' && Array.isArray(enhancedAllData)) {
-                enhancedAllData.unshift({
-                    sn: tempSn,
-                    id: tempUid,
-                    date: formattedDisplayDate,
-                    month: monthValue,
-                    year: (CURRENT_YEAR || 2026).toString(),
-                    item: itemListValue,
-                    amount: amountValue,
-                    credit: creditValue || '',
-                    admin: entryUser
-                });
-                if (typeof enhancedFilterReports === 'function') {
-                    enhancedFilterReports();
-                }
-            }
-
-            showModernToast("Record Saved", `Added ₹${amountValue} for ${itemListValue}`, "success", 2500);
-        } else {
-            // Update Dashboard table
-            if (typeof expenseData !== 'undefined' && Array.isArray(expenseData)) {
-                const row = expenseData.find(r => r && String(r[1]).trim() === String(uniqueIdValue).trim());
-                if (row) {
-                    row[2] = formattedDisplayDate;
-                    row[3] = monthValue;
-                    row[4] = itemListValue;
-                    row[5] = amountValue;
-                    row[6] = creditValue || '';
-                    row[7] = entryUser;
-                    renderDashboardTable(expenseData);
-                } else if (monthValue === CURRENT_MONTH || !CURRENT_MONTH) {
-                    expenseData.unshift(optimisticRow);
-                    renderDashboardTable(expenseData);
-                }
-
-                // Recalculate dashboard stat cards immediately
-                const totalExpensesEl = document.getElementById('total-expenses');
-                if (totalExpensesEl) {
-                    const newTotal = expenseData.reduce((sum, r) => sum + (parseFloat(r[5]) || 0), 0);
-                    totalExpensesEl.textContent = formatCurrency(newTotal);
-                }
-                const totalCategoriesEl = document.getElementById('total-categories');
-                if (totalCategoriesEl && expenseData) {
-                    const cats = new Set(expenseData.map(r => r[4]).filter(Boolean));
-                    totalCategoriesEl.textContent = cats.size;
-                }
-                const totalDaysEl = document.getElementById('total-days');
-                if (totalDaysEl && expenseData) {
-                    const days = new Set(expenseData.map(r => r[2]).filter(Boolean));
-                    totalDaysEl.textContent = days.size;
-                }
-            }
-
-            // Update Reports table immediately
-            if (typeof enhancedAllData !== 'undefined' && Array.isArray(enhancedAllData)) {
-                const repItem = enhancedAllData.find(r => r && String(r.id).trim() === String(uniqueIdValue).trim());
-                if (repItem) {
-                    repItem.item = itemListValue;
-                    repItem.amount = amountValue;
-                    repItem.date = formattedDisplayDate;
-                    repItem.month = monthValue;
-                    repItem.credit = creditValue || '';
-                    repItem.admin = entryUser;
-                }
-                if (typeof enhancedFilterReports === 'function') {
-                    enhancedFilterReports();
-                }
-            }
-
-            showModernToast("Record Updated", `Updated ${uniqueIdValue}`, "success", 2500);
-        }
-
-        // Immediately update memory cache for instant persistence across view switches
-        if (window.expenseCache) {
-            const cacheKey = `monthly_${monthValue}_${CURRENT_YEAR || 2026}`;
-            let cached = window.expenseCache.get(cacheKey) || window.expenseCache.get(`monthly_${monthValue}`);
-            if (!cached || !cached.tableData) {
-                cached = { tableData: [], totalExpenses: 0, uniqueCategories: 0, daysWithExpenses: 0 };
-            }
-            if (!isEdit) {
-                cached.tableData.unshift(optimisticRow);
-            } else {
-                const rIdx = cached.tableData.findIndex(r => r && String(r[1]).trim() === String(uniqueIdValue).trim());
-                if (rIdx > -1) {
-                    cached.tableData[rIdx] = optimisticRow;
-                }
-            }
-            cached.totalExpenses = cached.tableData.reduce((sum, r) => sum + (parseFloat(r[5]) || 0), 0);
-            window.expenseCache.set(cacheKey, cached);
-            window.expenseCache.set(`monthly_${monthValue}`, cached);
-            }
-            window.expenseCache.invalidate('all_data');
-            window.expenseCache.invalidate('consolidated_data');
-        }
-
-        // 4. Reset form inputs immediately
+        // 3. Reset form inputs immediately
         try {
             document.getElementById('entryForm').reset();
             document.getElementById('editUniqueId').value = '';
@@ -4952,13 +4365,7 @@ Expense Tracker Pro: 2026 JavaScript Code
             if (searchInp) searchInp.value = '';
         } catch (e) { }
 
-        // 5. Send to Google Apps Script in background & track in SyncEngine
-        // Process immediately so the entry is synced even if the direct runner call fails
-        const syncTaskId = window.SyncEngine
-            ? window.SyncEngine.enqueue(isEdit ? 'update' : 'add', entryData, tempUid, false)
-            : null;
-
-        // Auto-release in-progress lock after 600ms so user is never blocked from saving subsequent records
+        // Auto-release submit lock after modal closes so user can add another entry later without double-tap duplicates
         setTimeout(() => {
             isSavingRecordInProgress = false;
             if (saveBtn) {
@@ -4967,6 +4374,17 @@ Expense Tracker Pro: 2026 JavaScript Code
             }
         }, 600);
 
+        if (window.SyncEngine) {
+            window.SyncEngine.updateSyncUI('syncing');
+        }
+        showModernToast(
+            isEdit ? "Updating..." : "Submitting...",
+            isEdit ? `Updating ${uniqueIdValue} in background...` : `Saving ₹${amountValue} for ${itemListValue} in background...`,
+            "info",
+            2000
+        );
+
+        // 4. Submit to Google Apps Script in background
         if (typeof google !== 'undefined' && google.script && google.script.run) {
             const runner = google.script.run
                 .withSuccessHandler((response) => {
@@ -4978,46 +4396,31 @@ Expense Tracker Pro: 2026 JavaScript Code
                     }
                     const res = response && response.result ? response.result : response;
                     if (res && res.success) {
-                        if (window.SyncEngine && syncTaskId) {
-                            window.SyncEngine.removeTask(syncTaskId);
+                        if (window.SyncEngine) {
                             window.SyncEngine.updateSyncUI('synced');
                         }
-                        const confirmedSn = res.sn || tempSn;
-                        const confirmedUid = res.uniqueId || tempUid;
-                        optimisticRow[0] = confirmedSn;
-                        optimisticRow[1] = confirmedUid;
-                        optimisticRow.sn = confirmedSn;
-                        optimisticRow.isOptimistic = false;
 
-                        // Update memory cache
+                        // Invalidate stale cache and refresh from backend
                         if (window.expenseCache) {
-                            const cacheKey = `monthly_${monthValue}_${CURRENT_YEAR || 2026}`;
-                            const cached = window.expenseCache.get(cacheKey) || window.expenseCache.get(`monthly_${monthValue}`);
-                            if (cached && cached.tableData) {
-                                if (!isEdit) {
-                                    cached.tableData.unshift(optimisticRow);
-                                } else {
-                                    const rIdx = cached.tableData.findIndex(r => r && String(r[1]).trim() === String(uniqueIdValue).trim());
-                                    if (rIdx > -1) {
-                                        cached.tableData[rIdx] = [
-                                            confirmedSn,
-                                            confirmedUid,
-                                            formattedDisplayDate,
-                                            monthValue,
-                                            itemListValue,
-                                            amountValue,
-                                            creditValue || '',
-                                            entryUser
-                                        ];
-                                    }
-                                }
-                                cached.totalExpenses = cached.tableData.reduce((sum, r) => sum + (parseFloat(r[5]) || 0), 0);
-                                window.expenseCache.set(cacheKey, cached);
-                                window.expenseCache.set(`monthly_${monthValue}`, cached);
-                            }
+                            window.expenseCache.invalidate(`monthly_${monthValue}_${CURRENT_YEAR || 2026}`);
+                            window.expenseCache.invalidate(`monthly_${monthValue}`);
                             window.expenseCache.invalidate('all_data');
                             window.expenseCache.invalidate('consolidated_data');
                         }
+
+                        if (typeof loadMonth === 'function') {
+                            if (monthValue && monthValue !== CURRENT_MONTH && CURRENT_MONTH !== 'All') {
+                                CURRENT_MONTH = monthValue;
+                            }
+                            loadMonth(CURRENT_MONTH, true, true);
+                        }
+
+                        showModernToast(
+                            isEdit ? "Record Updated" : "Record Saved",
+                            isEdit ? `Updated ${uniqueIdValue}` : `Added ₹${amountValue} for ${itemListValue}`,
+                            "success",
+                            2500
+                        );
 
                         // Push notification
                         try {
@@ -5032,6 +4435,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                     } else {
                         console.warn("Save response warning:", res);
                         if (window.SyncEngine) window.SyncEngine.updateSyncUI('pending');
+                        showModernToast("Save Failed", (res && (res.error || res.message)) || "Could not save record.", "warning", 3500);
                     }
                 })
                 .withFailureHandler((err) => {
@@ -5042,9 +4446,10 @@ Expense Tracker Pro: 2026 JavaScript Code
                         saveBtn.innerHTML = originalBtnHtml;
                     }
                     if (window.SyncEngine) {
+                        window.SyncEngine.enqueue(isEdit ? 'update' : 'add', entryData, null, true);
                         window.SyncEngine.updateSyncUI('pending');
                     }
-                    showModernToast("Saved on Device", "Saved locally. Google Sheets sync running in background.", "info", 3500);
+                    showModernToast("Saved Offline", "Could not reach server. Will sync in background.", "info", 3500);
                 });
 
             if (isEdit) {
@@ -5057,6 +4462,10 @@ Expense Tracker Pro: 2026 JavaScript Code
             if (saveBtn) {
                 saveBtn.disabled = false;
                 saveBtn.innerHTML = originalBtnHtml;
+            }
+            if (window.SyncEngine) {
+                window.SyncEngine.enqueue(isEdit ? 'update' : 'add', entryData, null, true);
+                window.SyncEngine.updateSyncUI('pending');
             }
         }
     }
@@ -5156,17 +4565,17 @@ Expense Tracker Pro: 2026 JavaScript Code
                 const totalExpensesEl = document.getElementById('total-expenses');
                 if (totalExpensesEl) {
                     const curTotal = parseFloat(totalExpensesEl.textContent.replace(/[^\d.-]/g, '')) || 0;
-                    totalExpensesEl.textContent = formatCurrency(Math.max(0, curTotal - amt));
+                    animateValue(totalExpensesEl, Math.max(0, curTotal - amt), 'currency');
                 }
                 const totalCategoriesEl = document.getElementById('total-categories');
                 if (totalCategoriesEl) {
                     const cats = new Set(expenseData.map(r => r[4]).filter(Boolean));
-                    totalCategoriesEl.textContent = cats.size;
+                    animateValue(totalCategoriesEl, cats.size, 'integer');
                 }
                 const totalDaysEl = document.getElementById('total-days');
                 if (totalDaysEl) {
                     const days = new Set(expenseData.map(r => r[2]).filter(Boolean));
-                    totalDaysEl.textContent = days.size;
+                    animateValue(totalDaysEl, days.size, 'integer');
                 }
             }
         }

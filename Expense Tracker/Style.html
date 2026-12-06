@@ -2154,22 +2154,6 @@ Expense Tracker Pro: 2026 CSS Style Code
         }
     }
 
-    /* Sync Pulse Animation */
-    @keyframes pulse {
-        0% {
-            transform: scale(0.95);
-            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
-        }
-        70% {
-            transform: scale(1);
-            box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
-        }
-        100% {
-            transform: scale(0.95);
-            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
-        }
-    }
-
     .skeleton {
         background: #f6f7f8;
         background-image: linear-gradient(to right, #f6f7f8 0%, #edeef1 20%, #f6f7f8 40%, #f6f7f8 100%);
@@ -3603,101 +3587,6 @@ Expense Tracker Pro: 2026 CSS Style Code
         transform: translateY(-2px);
         box-shadow: 0 6px 15px rgba(0, 0, 0, 0.3) !important;
         background: #111111 !important;
-    }
-
-    /* ── Global Sync Status Bar ── */
-    .sync-bar {
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 44px;
-        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-        color: #ffffff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 10000;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-        font-family: 'Inter', sans-serif;
-        font-size: 0.82rem;
-        transition: transform 0.3s ease;
-    }
-
-    .sync-bar-content {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 0 24px;
-        width: 100%;
-        max-width: 1200px;
-        margin: 0 auto;
-    }
-
-    .sync-bar-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: #10b981;
-        box-shadow: 0 0 8px #10b981;
-        animation: pulse 2s infinite;
-    }
-
-    .sync-bar-dot.sync-error {
-        background: #ef4444;
-        box-shadow: 0 0 8px #ef4444;
-    }
-
-    .sync-bar-dot.sync-pending {
-        background: #f59e0b;
-        box-shadow: 0 0 8px #f59e0b;
-    }
-
-    .sync-bar-text {
-        color: #e2e8f0;
-        font-weight: 600;
-    }
-
-    .sync-bar-time {
-        margin-left: auto;
-        color: #94a3b8;
-        font-size: 0.75rem;
-    }
-
-    .sync-bar-btn {
-        background: rgba(255, 255, 255, 0.1);
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        color: #ffffff;
-        width: 32px;
-        height: 32px;
-        border-radius: 6px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        font-size: 0.75rem;
-        transition: all 0.2s ease;
-    }
-
-    .sync-bar-btn:hover {
-        background: rgba(255, 255, 255, 0.2);
-        transform: scale(1.1);
-    }
-
-    /* Sync button in header */
-    .sync-btn {
-        position: relative;
-        color: #10b981 !important;
-    }
-
-    .sync-btn.syncing {
-        color: #34d399 !important;
-        animation: spin 1s linear infinite;
-    }
-
-    @keyframes spin {
-        from { transform: rotate(0deg); }
-        to { transform: rotate(360deg); }
     }
 
     /* Summary table headers should use proper case */
