@@ -13131,9 +13131,10 @@ Expense Tracker Pro: 2026 JavaScript Code
         const totalCategories = document.getElementById('total-categories');
         const totalDays = document.getElementById('total-days');
 
-        animateValue(totalExpenses, res.totalExpenses || 0, 'currency');
-        animateValue(totalCategories, res.uniqueCategories || 0, 'integer');
-        animateValue(totalDays, res.daysWithExpenses || 0, 'integer');
+        // Instant data loading — no animation
+        if (totalExpenses) totalExpenses.textContent = formatCurrency(res.totalExpenses || 0);
+        if (totalCategories) totalCategories.textContent = res.uniqueCategories || 0;
+        if (totalDays) totalDays.textContent = res.daysWithExpenses || 0;
 
         renderDashboardTable(expenseData);
 
@@ -15906,17 +15907,17 @@ Expense Tracker Pro: 2026 JavaScript Code
             const totalExpensesEl = document.getElementById('total-expenses');
             if (totalExpensesEl) {
                 const curTotal = parseFloat(totalExpensesEl.textContent.replace(/[^\d.-]/g, '')) || 0;
-                animateValue(totalExpensesEl, curTotal + amountValue, 'currency');
+                totalExpensesEl.textContent = formatCurrency(curTotal + amountValue);
             }
             const totalCategoriesEl = document.getElementById('total-categories');
             if (totalCategoriesEl && expenseData) {
                 const cats = new Set(expenseData.map(r => r[4]).filter(Boolean));
-                animateValue(totalCategoriesEl, cats.size, 'integer');
+                totalCategoriesEl.textContent = cats.size;
             }
             const totalDaysEl = document.getElementById('total-days');
             if (totalDaysEl && expenseData) {
                 const days = new Set(expenseData.map(r => r[2]).filter(Boolean));
-                animateValue(totalDaysEl, days.size, 'integer');
+                totalDaysEl.textContent = days.size;
             }
 
             // Also update Reports page if open
@@ -15959,17 +15960,17 @@ Expense Tracker Pro: 2026 JavaScript Code
                 const totalExpensesEl = document.getElementById('total-expenses');
                 if (totalExpensesEl) {
                     const newTotal = expenseData.reduce((sum, r) => sum + (parseFloat(r[5]) || 0), 0);
-                    animateValue(totalExpensesEl, newTotal, 'currency');
+                    totalExpensesEl.textContent = formatCurrency(newTotal);
                 }
                 const totalCategoriesEl = document.getElementById('total-categories');
                 if (totalCategoriesEl && expenseData) {
                     const cats = new Set(expenseData.map(r => r[4]).filter(Boolean));
-                    animateValue(totalCategoriesEl, cats.size, 'integer');
+                    totalCategoriesEl.textContent = cats.size;
                 }
                 const totalDaysEl = document.getElementById('total-days');
                 if (totalDaysEl && expenseData) {
                     const days = new Set(expenseData.map(r => r[2]).filter(Boolean));
-                    animateValue(totalDaysEl, days.size, 'integer');
+                    totalDaysEl.textContent = days.size;
                 }
             }
 
@@ -16230,17 +16231,17 @@ Expense Tracker Pro: 2026 JavaScript Code
                 const totalExpensesEl = document.getElementById('total-expenses');
                 if (totalExpensesEl) {
                     const curTotal = parseFloat(totalExpensesEl.textContent.replace(/[^\d.-]/g, '')) || 0;
-                    animateValue(totalExpensesEl, Math.max(0, curTotal - amt), 'currency');
+                    totalExpensesEl.textContent = formatCurrency(Math.max(0, curTotal - amt));
                 }
                 const totalCategoriesEl = document.getElementById('total-categories');
                 if (totalCategoriesEl) {
                     const cats = new Set(expenseData.map(r => r[4]).filter(Boolean));
-                    animateValue(totalCategoriesEl, cats.size, 'integer');
+                    totalCategoriesEl.textContent = cats.size;
                 }
                 const totalDaysEl = document.getElementById('total-days');
                 if (totalDaysEl) {
                     const days = new Set(expenseData.map(r => r[2]).filter(Boolean));
-                    animateValue(totalDaysEl, days.size, 'integer');
+                    totalDaysEl.textContent = days.size;
                 }
             }
         }
