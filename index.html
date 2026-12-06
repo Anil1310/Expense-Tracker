@@ -2268,6 +2268,22 @@ Expense Tracker Pro: 2026 CSS Style Code
         }
     }
 
+    /* Sync Pulse Animation */
+    @keyframes pulse {
+        0% {
+            transform: scale(0.95);
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+        }
+        70% {
+            transform: scale(1);
+            box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+        }
+        100% {
+            transform: scale(0.95);
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+        }
+    }
+
     .skeleton {
         background: #f6f7f8;
         background-image: linear-gradient(to right, #f6f7f8 0%, #edeef1 20%, #f6f7f8 40%, #f6f7f8 100%);
@@ -9770,6 +9786,11 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
               onclick="refreshCurrentMonth()" title="Refresh">
               <i class="fas fa-sync-alt"></i>
             </button>
+            <button class="header-icon-btn sync-btn" id="sync-btn" data-bs-toggle="tooltip"
+              data-bs-placement="bottom" onclick="forceSync()" title="Two-Way Sync">
+              <i class="fas fa-sync" style="color: #10b981;"></i>
+              <span id="sync-indicator" style="display:none; position:absolute; top:2px; right:2px; width:6px; height:6px; background:#10b981; border-radius:50%; animation: pulse 2s infinite;"></span>
+            </button>
             <button class="header-icon-btn summary-btn" data-bs-toggle="tooltip" data-bs-placement="bottom"
               onclick="showMonthSummaryModal()" title="Month Summary">
               <i class="fas fa-chart-pie" style="color: #3b82f6;"></i>
@@ -11575,6 +11596,89 @@ Expense Tracker Pro: 2026 JavaScript Code
     }
     window.refreshDataSilently = refreshDataSilently;
 
+    // ── Two-Way Sync: Force sync all data ──
+    // Pushes local pending changes to Google Sheets, then pulls fresh data from server.
+    // This ensures changes made on web appear on mobile APK, and vice versa.
+    window.forceSync = function forceSync() {
+        const syncBtn = document.getElementById('sync-btn');
+        const syncIndicator = document.getElementById('sync-indicator');
+        if (syncBtn) syncBtn.classList.add('syncing');
+        if (syncIndicator) syncIndicator.style.display = 'block';
+
+        try {
+            // Step 1: Push any pending local changes to server first
+            if (window.SyncEngine && window.SyncEngine.getQueue().length > 0) {
+                console.log("[SyncEngine] Pushing pending changes to Google Sheets...");
+                window.SyncEngine.processQueue();
+            }
+
+            // Step 2: Pull fresh data from server for current month
+            if (typeof google === 'undefined' || !google.script || !google.script.run) {
+                throw new Error("Google Apps Script bridge not available");
+            }
+
+            const currentM = CURRENT_MONTH || MONTHS[new Date().getMonth()];
+            const cacheKey = `monthly_${currentM}_${CURRENT_YEAR || 2026}`;
+
+            // Invalidate cache so we get fresh data from server
+            if (window.expenseCache) {
+                window.expenseCache.invalidate(cacheKey);
+                window.expenseCache.invalidate(`monthly_${currentM}`);
+            }
+
+            google.script.run
+                .withSuccessHandler(function (fresh) {
+                    const res = fresh && fresh.result ? fresh.result : fresh;
+                    if (res && !res.error && res.tableData) {
+                        if (window.expenseCache) window.expenseCache.set(cacheKey, res);
+                        handleMonthData(res);
+                        window._lastSyncTime = Date.now();
+                        updateSyncStatusUI('synced');
+                        showModernToast("Synced", "Two-way sync complete — all devices up to date.", "success", 2000);
+                    } else {
+                        updateSyncStatusUI('error');
+                        showModernToast("Sync Warning", res ? res.error : "No data returned", "warning", 3000);
+                    }
+                    if (syncBtn) syncBtn.classList.remove('syncing');
+                    if (syncIndicator) syncIndicator.style.display = 'none';
+                })
+                .withFailureHandler(function (err) {
+                    console.error("[SyncEngine] Pull failed:", err);
+                    updateSyncStatusUI('error');
+                    showModernToast("Sync Failed", "Could not pull from Google Sheets. Will retry automatically.", "danger", 3000);
+                    if (syncBtn) syncBtn.classList.remove('syncing');
+                    if (syncIndicator) syncIndicator.style.display = 'none';
+                })
+                .getMonthlyData(currentM);
+        } catch (e) {
+            console.error("[SyncEngine] forceSync error:", e);
+            updateSyncStatusUI('error');
+            showModernToast("Sync Error", e.message || "Unknown sync error", "danger", 3000);
+            if (syncBtn) syncBtn.classList.remove('syncing');
+            if (syncIndicator) syncIndicator.style.display = 'none';
+        }
+    };
+
+    // ── Update sync status UI indicator ──
+    function updateSyncStatusUI(status) {
+        const syncBtn = document.getElementById('sync-btn');
+        const syncIndicator = document.getElementById('sync-indicator');
+        if (!syncBtn) return;
+
+        if (status === 'syncing') {
+            syncBtn.classList.add('syncing');
+            if (syncIndicator) syncIndicator.style.display = 'block';
+        } else if (status === 'synced') {
+            syncBtn.classList.remove('syncing');
+            if (syncIndicator) syncIndicator.style.display = 'none';
+            syncBtn.title = "Last synced: " + new Date().toLocaleTimeString();
+        } else if (status === 'error') {
+            syncBtn.classList.remove('syncing');
+            if (syncIndicator) syncIndicator.style.display = 'none';
+            syncBtn.title = "Sync failed — click to retry";
+        }
+    }
+
     function startAutoSync() {
         if (window._autoSyncTimer) clearInterval(window._autoSyncTimer);
         // Periodic background sync every 30 seconds
@@ -12822,23 +12926,37 @@ Expense Tracker Pro: 2026 JavaScript Code
             return;
         }
 
-        // Incoming fresh table data
-        let incomingRows = res.tableData ? [...res.tableData] : [];
+        // Incoming fresh table data from server (source of truth for confirmed entries)
+        let serverRows = res.tableData ? [...res.tableData] : [];
+        const serverMonth = res.month || CURRENT_MONTH;
 
-        // Safety Shield: preserve any optimistic / pending sync rows so they NEVER disappear
-        if (window.SyncEngine && typeof window.SyncEngine.mergePendingRows === 'function') {
-            incomingRows = window.SyncEngine.mergePendingRows(incomingRows, res.month || CURRENT_MONTH);
-        } else if (expenseData && expenseData.length > 0) {
-            const pendingOptimistic = expenseData.filter(r => r && r.isOptimistic);
-            pendingOptimistic.forEach(opt => {
-                const alreadyIncluded = incomingRows.some(sr => sr && (sr[1] === opt[1] || (sr[4] === opt[4] && parseFloat(sr[5]) === parseFloat(opt[5]) && sr[2] === opt[2])));
-                if (!alreadyIncluded) {
-                    incomingRows.push(opt);
+        // ── 2-WAY SYNC MERGE ──
+        // Start with server data as base — this brings in changes from mobile APK and other devices
+        let mergedRows = [...serverRows];
+
+        // Preserve local entries that exist locally but not yet on server
+        // Handles optimistic adds awaiting confirmation and local edits not yet pushed
+        if (expenseData && expenseData.length > 0) {
+            expenseData.forEach(localRow => {
+                if (!localRow || !localRow[1]) return;
+                const existsOnServer = mergedRows.some(sr => sr && String(sr[1]).trim() === String(localRow[1]).trim());
+                if (!existsOnServer) {
+                    mergedRows.push(localRow);
                 }
             });
         }
 
-        expenseData = incomingRows;
+        // Merge pending sync queue items (adds not yet confirmed by server)
+        // mergePendingRows handles deduplication so no duplicate entries appear
+        if (window.SyncEngine && typeof window.SyncEngine.mergePendingRows === 'function') {
+            mergedRows = window.SyncEngine.mergePendingRows(mergedRows, serverMonth);
+        }
+
+        expenseData = mergedRows;
+
+        // Track last successful sync time
+        window._lastSyncTime = Date.now();
+        updateSyncStatusUI('synced');
 
         const totalExpenses = document.getElementById('total-expenses');
         const totalCategories = document.getElementById('total-categories');
