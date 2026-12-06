@@ -12068,6 +12068,53 @@ Expense Tracker Pro: 2026 JavaScript Code
         console.error("Login error:", error);
     }
 
+    // ── Robust login click handler (backup for onclick) ──
+    document.addEventListener('DOMContentLoaded', function () {
+        const loginBtn = document.getElementById('login-btn');
+        if (loginBtn) {
+            // Remove any existing onclick to prevent double-fire, then add our handler
+            loginBtn.removeAttribute('onclick');
+            loginBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (typeof window.login === 'function') {
+                    window.login();
+                } else {
+                    const errorMsg = document.getElementById('error-msg');
+                    if (errorMsg) {
+                        errorMsg.textContent = "Login function not available. Please refresh the page.";
+                        errorMsg.style.display = 'block';
+                    }
+                }
+            });
+        }
+    });
+
+    // ── Global error handler — show JS errors to user ──
+    window.onerror = function (msg, url, line, col, error) {
+        const errorMsg = document.getElementById('error-msg');
+        const loginBtn = document.getElementById('login-btn');
+        if (errorMsg) {
+            errorMsg.textContent = "App Error: " + (msg || "Unknown error");
+            errorMsg.style.display = 'block';
+        }
+        if (loginBtn) {
+            loginBtn.innerHTML = "Sign In";
+            loginBtn.disabled = false;
+        }
+        console.error("Global JS Error:", msg, "at", url, ":", line, ":", col);
+        return true; // prevent default error handling
+    };
+
+    window.onunhandledrejection = function (event) {
+        const errorMsg = document.getElementById('error-msg');
+        if (errorMsg) {
+            errorMsg.textContent = "App Error: " + (event.reason || "Promise rejected");
+            errorMsg.style.display = 'block';
+        }
+        console.error("Unhandled Promise Rejection:", event.reason);
+    };
+
     function showToast(msg) {
         var el = document.createElement('div');
         el.id = 'logout-toast';
