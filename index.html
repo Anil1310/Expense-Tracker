@@ -9439,6 +9439,17 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
                 background: #f1f5f9 !important;
                 -webkit-overflow-scrolling: touch !important;
             }
+
+            /* Disable all animations and transitions globally */
+            *, *::before, *::after {
+                animation: none !important;
+                animation-duration: 0s !important;
+                animation-delay: 0s !important;
+                transition: none !important;
+                transition-duration: 0s !important;
+                transition-delay: 0s !important;
+                scroll-behavior: auto !important;
+            }
 </style>
 
   <script>
@@ -13171,20 +13182,20 @@ Expense Tracker Pro: 2026 JavaScript Code
     function scrollToTableTop() {
         const tableContainer = document.querySelector('#dashboard-page .table-responsive');
         if (tableContainer) {
-            tableContainer.scrollTo({ top: 0, behavior: 'smooth' });
+            tableContainer.scrollTo({ top: 0, behavior: 'auto' });
         }
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: 'auto' });
     }
     window.scrollToTableTop = scrollToTableTop;
 
     function scrollToTableBottom() {
         const tableContainer = document.querySelector('#dashboard-page .table-responsive');
         if (tableContainer) {
-            tableContainer.scrollTo({ top: tableContainer.scrollHeight, behavior: 'smooth' });
+            tableContainer.scrollTo({ top: tableContainer.scrollHeight, behavior: 'auto' });
         }
         const table = document.getElementById('expense-table-body');
         if (table && table.lastElementChild) {
-            table.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'end' });
+            table.lastElementChild.scrollIntoView({ behavior: 'auto', block: 'end' });
         }
     }
     window.scrollToTableBottom = scrollToTableBottom;
@@ -17180,6 +17191,9 @@ color: #ffc107 !important;
 
     // Initialize - Check for saved session
     document.addEventListener('DOMContentLoaded', function () {
+        if (typeof Chart !== 'undefined' && Chart.defaults) {
+            Chart.defaults.animation = false;
+        }
         const today = new Date();
         const year = today.getFullYear();
         const month = (today.getMonth() + 1).toString().padStart(2, '0');
