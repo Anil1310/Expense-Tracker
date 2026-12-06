@@ -24,7 +24,7 @@ function stripEmojiIcon(text) {
     return str.trim();
 }
 
-/**II" -> "1- Food" or "1-Food").
+/**IIJawa" -> "1- Food" or "1-Food").
  */
 function stripEmojiFromUniqueId(uid) {
     if (!uid) return "";

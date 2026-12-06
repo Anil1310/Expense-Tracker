@@ -4566,8 +4566,9 @@ Expense Tracker Pro: 2026 JavaScript Code
         } catch (e) { }
 
         // 5. Send to Google Apps Script in background & track in SyncEngine
+        // Process immediately so the entry is synced even if the direct runner call fails
         const syncTaskId = window.SyncEngine
-            ? window.SyncEngine.enqueue(isEdit ? 'update' : 'add', entryData, tempUid, true)
+            ? window.SyncEngine.enqueue(isEdit ? 'update' : 'add', entryData, tempUid, false)
             : null;
 
         // Auto-release in-progress lock after 600ms so user is never blocked from saving subsequent records
