@@ -9450,6 +9450,23 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
                 transition-delay: 0s !important;
                 scroll-behavior: auto !important;
             }
+
+            /* Refresh button spin animation */
+            @keyframes refreshBtnSpin {
+                from {
+                    transform: rotate(0deg);
+                }
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            .refresh-btn-header.spinning i,
+            .sync-btn-round.spinning i {
+                animation: refreshBtnSpin 0.7s linear infinite !important;
+                animation-duration: 0.7s !important;
+                display: inline-block;
+            }
 </style>
 
   <script>
@@ -12725,6 +12742,7 @@ Expense Tracker Pro: 2026 JavaScript Code
     function handleMonthData(response) {
         const loadingSpinner = document.getElementById('loading-spinner');
         if (loadingSpinner) loadingSpinner.classList.add('d-none');
+        if (typeof stopRefreshButtonSpin === 'function') stopRefreshButtonSpin();
         if (!response) return;
 
         const res = (response && response.result) ? response.result : response;
@@ -16509,6 +16527,28 @@ Expense Tracker Pro: 2026 JavaScript Code
             }
         }
     }
+
+    function stopRefreshButtonSpin() {
+        document.querySelectorAll('.refresh-btn-header.spinning, .sync-btn-round.spinning').forEach(btn => {
+            const started = parseInt(btn.dataset.spinStart || '0', 10);
+            const remaining = Math.max(0, 600 - (Date.now() - started));
+            clearTimeout(btn._spinTimeout);
+            setTimeout(() => {
+                btn.classList.remove('spinning');
+            }, remaining);
+        });
+    }
+
+    document.addEventListener('click', function (e) {
+        const btn = e.target && e.target.closest ? e.target.closest('.refresh-btn-header, .sync-btn-round') : null;
+        if (!btn) return;
+        btn.classList.add('spinning');
+        btn.dataset.spinStart = String(Date.now());
+        clearTimeout(btn._spinTimeout);
+        btn._spinTimeout = setTimeout(() => {
+            btn.classList.remove('spinning');
+        }, 2500);
+    });
 
     // Refresh functions
     function refreshCurrentMonth() {

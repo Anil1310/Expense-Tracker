@@ -9336,4 +9336,21 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
                 transition-delay: 0s !important;
                 scroll-behavior: auto !important;
             }
+
+            /* Refresh button spin animation */
+            @keyframes refreshBtnSpin {
+                from {
+                    transform: rotate(0deg);
+                }
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            .refresh-btn-header.spinning i,
+            .sync-btn-round.spinning i {
+                animation: refreshBtnSpin 0.7s linear infinite !important;
+                animation-duration: 0.7s !important;
+                display: inline-block;
+            }
 </style>
