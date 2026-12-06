@@ -16518,7 +16518,7 @@ Expense Tracker Pro: 2026 JavaScript Code
             window.expenseCache.invalidate('all_data');
         }
         showAlert("Refreshing Current Month Data", "info");
-        loadMonth(CURRENT_MONTH, false, true); // Force refresh bypassing initial data
+        loadMonth(CURRENT_MONTH, true, true); // Force refresh in background without skeleton animation
     }
 
     function refreshReports() {
