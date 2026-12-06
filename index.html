@@ -13209,8 +13209,52 @@ Expense Tracker Pro: 2026 JavaScript Code
                         if (window.expenseCache) window.expenseCache.set(cacheKey, res);
                         handleMonthData(res);
                     })
-                    .withFailureHandler(handleError)
+                    .withFailureHandler((err) => {
+                        handleError(err);
+                        const loadingSpinner = document.getElementById('loading-spinner');
+                        if (loadingSpinner) loadingSpinner.classList.add('d-none');
+                        const tableBody = document.getElementById('expense-table-body');
+                        if (tableBody) {
+                            tableBody.innerHTML = `
+                                <tr>
+                                    <td colspan="8" class="text-center py-5">
+                                        <div class="empty-state">
+                                            <i class="fas fa-exclamation-triangle mb-3" style="font-size: 3rem; opacity: 0.3; color: #ef4444;"></i>
+                                            <h5 class="fw-bold" style="color: #ef4444;">Unable to Load Data</h5>
+                                            <p class="text-muted small mb-3">Could not fetch expenses from Google Sheets.</p>
+                                            <button class="btn btn-primary" onclick="loadMonth('${targetMonth}', false, true)" style="margin-right: 8px;">
+                                                <i class="fas fa-sync me-2"></i>Retry
+                                            </button>
+                                            <button class="btn btn-outline-primary" onclick="forceSync()">
+                                                <i class="fas fa-sync-alt me-2"></i>Force Sync
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            `;
+                        }
+                    })
                     .getMonthlyData(targetMonth);
+            }
+        } else {
+            const loadingSpinner = document.getElementById('loading-spinner');
+            if (loadingSpinner) loadingSpinner.classList.add('d-none');
+            const tableBody = document.getElementById('expense-table-body');
+            if (tableBody) {
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="8" class="text-center py-5">
+                            <div class="empty-state">
+                                <i class="fas fa-cloud-slash mb-3" style="font-size: 3rem; opacity: 0.3; color: #64748b;"></i>
+                                <h5 class="fw-bold" style="color: #64748b;">Backend Not Available</h5>
+                                <p class="text-muted small mb-3">Google Apps Script bridge not loaded.</p>
+                                <button class="btn btn-primary" onclick="location.reload()">
+                                    <i class="fas fa-refresh me-2"></i>Refresh Page
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
             }
         }
     }
