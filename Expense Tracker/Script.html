@@ -929,36 +929,7 @@ Expense Tracker Pro: 2026 JavaScript Code
      */
     function animateValue(el, endValue, type = 'integer', duration = 600) {
         if (!el) return;
-
-        // Instant 0ms update on mobile for a fast, responsive and delay-free experience
-        const isMobile = window.innerWidth <= 992 || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-        if (isMobile || duration <= 0) {
-            el.textContent = type === 'currency' ? formatCurrency(endValue) : Math.round(endValue);
-            return;
-        }
-
-        // Parse current displayed value as start point
-        const rawText = el.textContent.replace(/[^\d.]/g, '');
-        const startValue = parseFloat(rawText) || 0;
-        const startTime = performance.now();
-
-        // Ease-out cubic easing
-        function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
-
-        function step(now) {
-            const elapsed = now - startTime;
-            const progress = Math.min(elapsed / duration, 1);
-            const current = startValue + (endValue - startValue) * easeOutCubic(progress);
-
-            if (type === 'currency') {
-                el.textContent = formatCurrency(current);
-            } else {
-                el.textContent = Math.round(current);
-            }
-
-            if (progress < 1) requestAnimationFrame(step);
-        }
-        requestAnimationFrame(step);
+        el.textContent = type === 'currency' ? formatCurrency(endValue) : Math.round(endValue);
     }
     // ──────────────────────────────────────────────────────────────────────────
 
@@ -1703,7 +1674,7 @@ Expense Tracker Pro: 2026 JavaScript Code
             tableBody.innerHTML = `
                 <tr>
                     <td colspan="8" class="text-center py-5">
-                        <div class="empty-state" style="animation: fadeIn 0.5s ease;">
+                        <div class="empty-state">
                             <i class="fas fa-receipt mb-3" style="font-size: 3.5rem; opacity: 0.1; color: var(--primary-color);"></i>
                             <h5 class="fw-bold" style="color: var(--primary-color);">No Expenses Recorded</h5>
                             <p class="text-muted small mb-4">You haven't added any expenses for ${CURRENT_MONTH} yet.</p>
