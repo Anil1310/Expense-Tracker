@@ -225,8 +225,8 @@ Expense Tracker Pro: 2026 JavaScript Code
     let mobileReportsLoadedCount = 0;
     let mobileReportsObserver = null;
 
-    // Sorting state (Default: Newest records first so newly added expenses stay prominently at the top)
-    let dashboardSortCol = 'sn';
+    // Sorting state (Default: Latest date first, tie-broken by S.N)
+    let dashboardSortCol = 'date';
     let dashboardSortDir = 'desc';
     let reportsSortCol = 'sn';
     let reportsSortDir = 'desc';
@@ -1647,12 +1647,26 @@ Expense Tracker Pro: 2026 JavaScript Code
 
         // Sorting and limiting to latest if no sort
         if (dashboardSortCol) {
+            const parseSortDate = (d) => {
+                if (!d) return 0;
+                const ts = Date.parse(d);
+                if (!isNaN(ts)) return ts;
+                const m = String(d).trim().match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+                if (m) return new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10)).getTime();
+                return 0;
+            };
             allLatestData.sort((a, b) => {
                 let valA, valB;
                 switch (dashboardSortCol) {
                     case 'sn': valA = a.sn; valB = b.sn; break;
                     case 'id': valA = String(a[1] || ''); valB = String(b[1] || ''); break;
-                    case 'date': valA = new Date(a[2]); valB = new Date(b[2]); break;
+                    case 'date':
+                        valA = parseSortDate(a[2]);
+                        valB = parseSortDate(b[2]);
+                        if (valA === valB) {
+                            return dashboardSortDir === 'asc' ? (a.sn - b.sn) : (b.sn - a.sn);
+                        }
+                        break;
                     case 'item': valA = String(a[4] || ''); valB = String(b[4] || ''); break;
                     case 'amount': valA = parseFloat(a[5]) || 0; valB = parseFloat(b[5]) || 0; break;
                     case 'credit': valA = String(a[6] || ''); valB = String(b[6] || ''); break;

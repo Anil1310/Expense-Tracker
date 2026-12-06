@@ -2275,7 +2275,6 @@ Expense Tracker Pro: 2026 CSS Style Code
         background-size: 800px 104px;
         display: inline-block;
         position: relative;
-        animation: shimmer 1.5s infinite linear;
         border-radius: 4px;
     }
 
@@ -3114,7 +3113,6 @@ Expense Tracker Pro: 2026 CSS Style Code
         display: flex;
         flex-direction: column;
         overflow: hidden;
-        animation: slideUp 0.6s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     [data-theme="dark"] .table-container {
@@ -7260,7 +7258,7 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
     }
 
     .infinite-row-in {
-        animation: infiniteRowIn 0.22s ease-out both;
+        animation: none;
     }
 
     /* Sentinel row (loading indicator) */
@@ -9441,6 +9439,40 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
                 background: #f1f5f9 !important;
                 -webkit-overflow-scrolling: touch !important;
             }
+
+            /* Disable all animations and transitions globally */
+            *, *::before, *::after {
+                animation: none !important;
+                animation-duration: 0s !important;
+                animation-delay: 0s !important;
+                transition: none !important;
+                transition-duration: 0s !important;
+                transition-delay: 0s !important;
+                scroll-behavior: auto !important;
+            }
+
+            /* Refresh button spin animation */
+            @keyframes refreshBtnSpin {
+                from {
+                    transform: rotate(0deg);
+                }
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            .refresh-btn-header.spinning,
+            .sync-btn-round.spinning {
+                border-color: #facc15 !important;
+            }
+
+            .refresh-btn-header.spinning i,
+            .sync-btn-round.spinning i {
+                animation: refreshBtnSpin 0.7s linear infinite !important;
+                animation-duration: 0.7s !important;
+                display: inline-block;
+                color: #facc15 !important;
+            }
 </style>
 
   <script>
@@ -11349,8 +11381,8 @@ Expense Tracker Pro: 2026 JavaScript Code
     let mobileReportsLoadedCount = 0;
     let mobileReportsObserver = null;
 
-    // Sorting state (Default: Newest records first so newly added expenses stay prominently at the top)
-    let dashboardSortCol = 'sn';
+    // Sorting state (Default: Latest date first, tie-broken by S.N)
+    let dashboardSortCol = 'date';
     let dashboardSortDir = 'desc';
     let reportsSortCol = 'sn';
     let reportsSortDir = 'desc';
@@ -11963,6 +11995,7 @@ Expense Tracker Pro: 2026 JavaScript Code
 
             this.isProcessing = true;
             this.updateSyncUI("syncing");
+            let anySucceeded = false;
 
             try {
                 for (let i = 0; i < queue.length; i++) {
@@ -11970,6 +12003,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                     try {
                         await this.executeTask(task);
                         this.removeTask(task.id);
+                        anySucceeded = true;
                     } catch (taskErr) {
                         console.warn("Sync task failed, will retry later:", task, taskErr);
                         task.retries = (task.retries || 0) + 1;
@@ -11980,6 +12014,14 @@ Expense Tracker Pro: 2026 JavaScript Code
             } finally {
                 this.isProcessing = false;
                 this.updateSyncUI();
+                if (anySucceeded) {
+                    if (window.expenseCache) {
+                        window.expenseCache.clear();
+                    }
+                    if (typeof loadMonth === "function" && typeof CURRENT_MONTH !== "undefined") {
+                        loadMonth(CURRENT_MONTH, true, true);
+                    }
+                }
             }
         },
 
@@ -12015,36 +12057,7 @@ Expense Tracker Pro: 2026 JavaScript Code
         },
 
         mergePendingRows: function (serverRows, month) {
-            if (!Array.isArray(serverRows)) return serverRows;
-            const queue = this.getQueue();
-            const relevantAdds = queue.filter(t => t.action === "add" && t.payload && t.payload.month === month);
-
-            const merged = [...serverRows];
-            relevantAdds.forEach(task => {
-                const p = task.payload;
-                const exists = merged.some(r => r && (
-                    String(r[1] || "").trim() === String(task.id).trim() ||
-                    (String(r[4] || "").toLowerCase() === String(p.itemList || "").toLowerCase() &&
-                     Math.abs((parseFloat(r[5]) || 0) - (parseFloat(p.amount) || 0)) < 0.01)
-                ));
-                if (!exists) {
-                    const tempSn = merged.length > 0 ? (Math.max(0, ...merged.map(r => parseInt(r[0]) || 0)) + 1) : 1;
-                    const optRow = [
-                        tempSn,
-                        task.id,
-                        p.date,
-                        p.month,
-                        p.itemList,
-                        parseFloat(p.amount) || 0,
-                        p.credit || "",
-                        p.user || "Anil Chahar"
-                    ];
-                    optRow.sn = tempSn;
-                    optRow.isOptimistic = true;
-                    merged.unshift(optRow);
-                }
-            });
-            return merged;
+            return serverRows;
         }
     };
 
@@ -12072,36 +12085,7 @@ Expense Tracker Pro: 2026 JavaScript Code
      */
     function animateValue(el, endValue, type = 'integer', duration = 600) {
         if (!el) return;
-
-        // Instant 0ms update on mobile for a fast, responsive and delay-free experience
-        const isMobile = window.innerWidth <= 992 || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-        if (isMobile || duration <= 0) {
-            el.textContent = type === 'currency' ? formatCurrency(endValue) : Math.round(endValue);
-            return;
-        }
-
-        // Parse current displayed value as start point
-        const rawText = el.textContent.replace(/[^\d.]/g, '');
-        const startValue = parseFloat(rawText) || 0;
-        const startTime = performance.now();
-
-        // Ease-out cubic easing
-        function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
-
-        function step(now) {
-            const elapsed = now - startTime;
-            const progress = Math.min(elapsed / duration, 1);
-            const current = startValue + (endValue - startValue) * easeOutCubic(progress);
-
-            if (type === 'currency') {
-                el.textContent = formatCurrency(current);
-            } else {
-                el.textContent = Math.round(current);
-            }
-
-            if (progress < 1) requestAnimationFrame(step);
-        }
-        requestAnimationFrame(step);
+        el.textContent = type === 'currency' ? formatCurrency(endValue) : Math.round(endValue);
     }
     // ──────────────────────────────────────────────────────────────────────────
 
@@ -12764,6 +12748,7 @@ Expense Tracker Pro: 2026 JavaScript Code
     function handleMonthData(response) {
         const loadingSpinner = document.getElementById('loading-spinner');
         if (loadingSpinner) loadingSpinner.classList.add('d-none');
+        if (typeof stopRefreshButtonSpin === 'function') stopRefreshButtonSpin();
         if (!response) return;
 
         const res = (response && response.result) ? response.result : response;
@@ -12774,23 +12759,8 @@ Expense Tracker Pro: 2026 JavaScript Code
             return;
         }
 
-        // Incoming fresh table data
-        let incomingRows = res.tableData ? [...res.tableData] : [];
-
-        // Safety Shield: preserve any optimistic / pending sync rows so they NEVER disappear
-        if (window.SyncEngine && typeof window.SyncEngine.mergePendingRows === 'function') {
-            incomingRows = window.SyncEngine.mergePendingRows(incomingRows, res.month || CURRENT_MONTH);
-        } else if (expenseData && expenseData.length > 0) {
-            const pendingOptimistic = expenseData.filter(r => r && r.isOptimistic);
-            pendingOptimistic.forEach(opt => {
-                const alreadyIncluded = incomingRows.some(sr => sr && (sr[1] === opt[1] || (sr[4] === opt[4] && parseFloat(sr[5]) === parseFloat(opt[5]) && sr[2] === opt[2])));
-                if (!alreadyIncluded) {
-                    incomingRows.push(opt);
-                }
-            });
-        }
-
-        expenseData = incomingRows;
+        // Incoming fresh table data (always sourced from backend, no frontend optimistic rows)
+        expenseData = res.tableData ? [...res.tableData] : [];
 
         const totalExpenses = document.getElementById('total-expenses');
         const totalCategories = document.getElementById('total-categories');
@@ -12833,12 +12803,26 @@ Expense Tracker Pro: 2026 JavaScript Code
 
         // Sorting and limiting to latest if no sort
         if (dashboardSortCol) {
+            const parseSortDate = (d) => {
+                if (!d) return 0;
+                const ts = Date.parse(d);
+                if (!isNaN(ts)) return ts;
+                const m = String(d).trim().match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+                if (m) return new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10)).getTime();
+                return 0;
+            };
             allLatestData.sort((a, b) => {
                 let valA, valB;
                 switch (dashboardSortCol) {
                     case 'sn': valA = a.sn; valB = b.sn; break;
                     case 'id': valA = String(a[1] || ''); valB = String(b[1] || ''); break;
-                    case 'date': valA = new Date(a[2]); valB = new Date(b[2]); break;
+                    case 'date':
+                        valA = parseSortDate(a[2]);
+                        valB = parseSortDate(b[2]);
+                        if (valA === valB) {
+                            return dashboardSortDir === 'asc' ? (a.sn - b.sn) : (b.sn - a.sn);
+                        }
+                        break;
                     case 'item': valA = String(a[4] || ''); valB = String(b[4] || ''); break;
                     case 'amount': valA = parseFloat(a[5]) || 0; valB = parseFloat(b[5]) || 0; break;
                     case 'credit': valA = String(a[6] || ''); valB = String(b[6] || ''); break;
@@ -12861,7 +12845,7 @@ Expense Tracker Pro: 2026 JavaScript Code
             tableBody.innerHTML = `
                 <tr>
                     <td colspan="8" class="text-center py-5">
-                        <div class="empty-state" style="animation: fadeIn 0.5s ease;">
+                        <div class="empty-state">
                             <i class="fas fa-receipt mb-3" style="font-size: 3.5rem; opacity: 0.1; color: var(--primary-color);"></i>
                             <h5 class="fw-bold" style="color: var(--primary-color);">No Expenses Recorded</h5>
                             <p class="text-muted small mb-4">You haven't added any expenses for ${CURRENT_MONTH} yet.</p>
@@ -13236,20 +13220,20 @@ Expense Tracker Pro: 2026 JavaScript Code
     function scrollToTableTop() {
         const tableContainer = document.querySelector('#dashboard-page .table-responsive');
         if (tableContainer) {
-            tableContainer.scrollTo({ top: 0, behavior: 'smooth' });
+            tableContainer.scrollTo({ top: 0, behavior: 'auto' });
         }
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: 'auto' });
     }
     window.scrollToTableTop = scrollToTableTop;
 
     function scrollToTableBottom() {
         const tableContainer = document.querySelector('#dashboard-page .table-responsive');
         if (tableContainer) {
-            tableContainer.scrollTo({ top: tableContainer.scrollHeight, behavior: 'smooth' });
+            tableContainer.scrollTo({ top: tableContainer.scrollHeight, behavior: 'auto' });
         }
         const table = document.getElementById('expense-table-body');
         if (table && table.lastElementChild) {
-            table.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'end' });
+            table.lastElementChild.scrollIntoView({ behavior: 'auto', block: 'end' });
         }
     }
     window.scrollToTableBottom = scrollToTableBottom;
@@ -15491,194 +15475,28 @@ Expense Tracker Pro: 2026 JavaScript Code
             }
         }
 
-        // ── ⚡ INSTANT OPTIMISTIC SAVE & BACKGROUND SYNC ──
+        // ── ⚡ BACKGROUND SUBMISSION (No frontend optimistic entry) ──
         isSavingRecordInProgress = true;
         const saveBtn = document.getElementById('saveRecordBtn');
         const originalBtnHtml = saveBtn ? saveBtn.innerHTML : '<i class="fas fa-check me-1"></i>Save Record';
+        if (saveBtn) {
+            saveBtn.disabled = true;
+        }
 
-        // 1. Instantly close modal (0ms wait for user)
+        // 1. Instantly close modal so user is never blocked
         const modalElement = document.getElementById('entryModal');
         if (modalElement) {
             const modalInstance = bootstrap.Modal.getInstance(modalElement) || bootstrap.Modal.getOrCreateInstance(modalElement);
             modalInstance.hide();
         }
 
-        // 2. Format display date
-        const parsedDate = new Date(dateValue);
-        const monthNamesShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        const formattedDisplayDate = (!isNaN(parsedDate.getTime()))
-            ? `${monthNamesShort[parsedDate.getMonth()]} ${parsedDate.getDate()}, ${parsedDate.getFullYear()}`
-            : dateValue;
-
-        // Retrieve existing record if editing to preserve exact S.N and previous values
-        let existingRecord = null;
-        if (isEdit) {
-            if (typeof expenseData !== 'undefined' && Array.isArray(expenseData)) {
-                existingRecord = expenseData.find(r => r && String(r[1]).trim() === String(uniqueIdValue).trim());
-            }
-            if (!existingRecord && typeof enhancedAllData !== 'undefined' && Array.isArray(enhancedAllData)) {
-                const rep = enhancedAllData.find(r => r && String(r.id).trim() === String(uniqueIdValue).trim());
-                if (rep) {
-                    existingRecord = [rep.sn, rep.id, rep.date, rep.month, rep.item, rep.amount, rep.credit, rep.admin];
-                }
-            }
-        }
-
-        const existingSn = existingRecord ? existingRecord[0] : null;
-        const tempSn = (isEdit && existingSn)
-            ? existingSn
-            : ((expenseData && expenseData.length > 0) ? (Math.max(0, ...expenseData.map(r => parseInt(r[0]) || 0)) + 1) : 1);
-        const tempUid = isEdit ? uniqueIdValue : `${tempSn}-${itemListValue}`;
-
-        const optimisticRow = [
-            tempSn,
-            tempUid,
-            formattedDisplayDate,
-            monthValue,
-            itemListValue,
-            amountValue,
-            creditValue || '',
-            entryUser
-        ];
-        optimisticRow.sn = tempSn;
-        optimisticRow.isOptimistic = true;
-
-        // 3. Render directly into frontend table immediately (0ms visual delay)
-        // Clear search query so the new item is never hidden
+        // 2. Clear search query so the confirmed entry is visible once synced
         const searchInput = document.getElementById('month-records-search');
         if (searchInput && searchInput.value) {
             searchInput.value = '';
         }
 
-        if (!isEdit) {
-            if (!expenseData) expenseData = [];
-
-            // If the record was added for another month, switch view to that month so user sees it right away
-            if (monthValue && monthValue !== CURRENT_MONTH && CURRENT_MONTH !== 'All') {
-                CURRENT_MONTH = monthValue;
-                document.querySelectorAll('.month-btn').forEach(btn => {
-                    btn.classList.toggle('active', btn.getAttribute('data-month') === monthValue);
-                });
-                const titleText = document.getElementById('table-title-text');
-                const isMobile = window.innerWidth <= 768;
-                if (titleText) titleText.textContent = isMobile ? `${monthValue} 2026` : `${monthValue} 2026 Expenses`;
-            }
-
-            expenseData.unshift(optimisticRow);
-            renderDashboardTable(expenseData);
-
-            // Update dashboard stat cards immediately
-            const totalExpensesEl = document.getElementById('total-expenses');
-            if (totalExpensesEl) {
-                const curTotal = parseFloat(totalExpensesEl.textContent.replace(/[^\d.-]/g, '')) || 0;
-                animateValue(totalExpensesEl, curTotal + amountValue, 'currency');
-            }
-            const totalCategoriesEl = document.getElementById('total-categories');
-            if (totalCategoriesEl && expenseData) {
-                const cats = new Set(expenseData.map(r => r[4]).filter(Boolean));
-                animateValue(totalCategoriesEl, cats.size, 'integer');
-            }
-            const totalDaysEl = document.getElementById('total-days');
-            if (totalDaysEl && expenseData) {
-                const days = new Set(expenseData.map(r => r[2]).filter(Boolean));
-                animateValue(totalDaysEl, days.size, 'integer');
-            }
-
-            // Also update Reports page if open
-            if (typeof enhancedAllData !== 'undefined' && Array.isArray(enhancedAllData)) {
-                enhancedAllData.unshift({
-                    sn: tempSn,
-                    id: tempUid,
-                    date: formattedDisplayDate,
-                    month: monthValue,
-                    year: (CURRENT_YEAR || 2026).toString(),
-                    item: itemListValue,
-                    amount: amountValue,
-                    credit: creditValue || '',
-                    admin: entryUser
-                });
-                if (typeof enhancedFilterReports === 'function') {
-                    enhancedFilterReports();
-                }
-            }
-
-            showModernToast("Record Saved", `Added ₹${amountValue} for ${itemListValue}`, "success", 2500);
-        } else {
-            // Update Dashboard table
-            if (typeof expenseData !== 'undefined' && Array.isArray(expenseData)) {
-                const row = expenseData.find(r => r && String(r[1]).trim() === String(uniqueIdValue).trim());
-                if (row) {
-                    row[2] = formattedDisplayDate;
-                    row[3] = monthValue;
-                    row[4] = itemListValue;
-                    row[5] = amountValue;
-                    row[6] = creditValue || '';
-                    row[7] = entryUser;
-                    renderDashboardTable(expenseData);
-                } else if (monthValue === CURRENT_MONTH || !CURRENT_MONTH) {
-                    expenseData.unshift(optimisticRow);
-                    renderDashboardTable(expenseData);
-                }
-
-                // Recalculate dashboard stat cards immediately
-                const totalExpensesEl = document.getElementById('total-expenses');
-                if (totalExpensesEl) {
-                    const newTotal = expenseData.reduce((sum, r) => sum + (parseFloat(r[5]) || 0), 0);
-                    animateValue(totalExpensesEl, newTotal, 'currency');
-                }
-                const totalCategoriesEl = document.getElementById('total-categories');
-                if (totalCategoriesEl && expenseData) {
-                    const cats = new Set(expenseData.map(r => r[4]).filter(Boolean));
-                    animateValue(totalCategoriesEl, cats.size, 'integer');
-                }
-                const totalDaysEl = document.getElementById('total-days');
-                if (totalDaysEl && expenseData) {
-                    const days = new Set(expenseData.map(r => r[2]).filter(Boolean));
-                    animateValue(totalDaysEl, days.size, 'integer');
-                }
-            }
-
-            // Update Reports table immediately
-            if (typeof enhancedAllData !== 'undefined' && Array.isArray(enhancedAllData)) {
-                const repItem = enhancedAllData.find(r => r && String(r.id).trim() === String(uniqueIdValue).trim());
-                if (repItem) {
-                    repItem.item = itemListValue;
-                    repItem.amount = amountValue;
-                    repItem.date = formattedDisplayDate;
-                    repItem.month = monthValue;
-                    repItem.credit = creditValue || '';
-                    repItem.admin = entryUser;
-                }
-                if (typeof enhancedFilterReports === 'function') {
-                    enhancedFilterReports();
-                }
-            }
-
-            showModernToast("Record Updated", `Updated ${uniqueIdValue}`, "success", 2500);
-        }
-
-        // Immediately update memory cache for instant persistence across view switches
-        if (window.expenseCache) {
-            const cacheKey = `monthly_${monthValue}_${CURRENT_YEAR || 2026}`;
-            const cached = window.expenseCache.get(cacheKey) || window.expenseCache.get(`monthly_${monthValue}`);
-            if (cached && cached.tableData) {
-                if (!isEdit) {
-                    cached.tableData.unshift(optimisticRow);
-                } else {
-                    const rIdx = cached.tableData.findIndex(r => r && String(r[1]).trim() === String(uniqueIdValue).trim());
-                    if (rIdx > -1) {
-                        cached.tableData[rIdx] = optimisticRow;
-                    }
-                }
-                cached.totalExpenses = cached.tableData.reduce((sum, r) => sum + (parseFloat(r[5]) || 0), 0);
-                window.expenseCache.set(cacheKey, cached);
-                window.expenseCache.set(`monthly_${monthValue}`, cached);
-            }
-            window.expenseCache.invalidate('all_data');
-            window.expenseCache.invalidate('consolidated_data');
-        }
-
-        // 4. Reset form inputs immediately
+        // 3. Reset form inputs immediately
         try {
             document.getElementById('entryForm').reset();
             document.getElementById('editUniqueId').value = '';
@@ -15689,12 +15507,7 @@ Expense Tracker Pro: 2026 JavaScript Code
             if (searchInp) searchInp.value = '';
         } catch (e) { }
 
-        // 5. Send to Google Apps Script in background & track in SyncEngine
-        const syncTaskId = window.SyncEngine
-            ? window.SyncEngine.enqueue(isEdit ? 'update' : 'add', entryData, tempUid, true)
-            : null;
-
-        // Auto-release in-progress lock after 600ms so user is never blocked from saving subsequent records
+        // Auto-release submit lock after modal closes so user can add another entry later without double-tap duplicates
         setTimeout(() => {
             isSavingRecordInProgress = false;
             if (saveBtn) {
@@ -15703,6 +15516,17 @@ Expense Tracker Pro: 2026 JavaScript Code
             }
         }, 600);
 
+        if (window.SyncEngine) {
+            window.SyncEngine.updateSyncUI('syncing');
+        }
+        showModernToast(
+            isEdit ? "Updating..." : "Submitting...",
+            isEdit ? `Updating ${uniqueIdValue} in background...` : `Saving ₹${amountValue} for ${itemListValue} in background...`,
+            "info",
+            2000
+        );
+
+        // 4. Submit to Google Apps Script in background
         if (typeof google !== 'undefined' && google.script && google.script.run) {
             const runner = google.script.run
                 .withSuccessHandler((response) => {
@@ -15714,46 +15538,31 @@ Expense Tracker Pro: 2026 JavaScript Code
                     }
                     const res = response && response.result ? response.result : response;
                     if (res && res.success) {
-                        if (window.SyncEngine && syncTaskId) {
-                            window.SyncEngine.removeTask(syncTaskId);
+                        if (window.SyncEngine) {
                             window.SyncEngine.updateSyncUI('synced');
                         }
-                        const confirmedSn = res.sn || tempSn;
-                        const confirmedUid = res.uniqueId || tempUid;
-                        optimisticRow[0] = confirmedSn;
-                        optimisticRow[1] = confirmedUid;
-                        optimisticRow.sn = confirmedSn;
-                        optimisticRow.isOptimistic = false;
 
-                        // Update memory cache
+                        // Invalidate stale cache and refresh from backend
                         if (window.expenseCache) {
-                            const cacheKey = `monthly_${monthValue}_${CURRENT_YEAR || 2026}`;
-                            const cached = window.expenseCache.get(cacheKey) || window.expenseCache.get(`monthly_${monthValue}`);
-                            if (cached && cached.tableData) {
-                                if (!isEdit) {
-                                    cached.tableData.unshift(optimisticRow);
-                                } else {
-                                    const rIdx = cached.tableData.findIndex(r => r && String(r[1]).trim() === String(uniqueIdValue).trim());
-                                    if (rIdx > -1) {
-                                        cached.tableData[rIdx] = [
-                                            confirmedSn,
-                                            confirmedUid,
-                                            formattedDisplayDate,
-                                            monthValue,
-                                            itemListValue,
-                                            amountValue,
-                                            creditValue || '',
-                                            entryUser
-                                        ];
-                                    }
-                                }
-                                cached.totalExpenses = cached.tableData.reduce((sum, r) => sum + (parseFloat(r[5]) || 0), 0);
-                                window.expenseCache.set(cacheKey, cached);
-                                window.expenseCache.set(`monthly_${monthValue}`, cached);
-                            }
+                            window.expenseCache.invalidate(`monthly_${monthValue}_${CURRENT_YEAR || 2026}`);
+                            window.expenseCache.invalidate(`monthly_${monthValue}`);
                             window.expenseCache.invalidate('all_data');
                             window.expenseCache.invalidate('consolidated_data');
                         }
+
+                        if (typeof loadMonth === 'function') {
+                            if (monthValue && monthValue !== CURRENT_MONTH && CURRENT_MONTH !== 'All') {
+                                CURRENT_MONTH = monthValue;
+                            }
+                            loadMonth(CURRENT_MONTH, true, true);
+                        }
+
+                        showModernToast(
+                            isEdit ? "Record Updated" : "Record Saved",
+                            isEdit ? `Updated ${uniqueIdValue}` : `Added ₹${amountValue} for ${itemListValue}`,
+                            "success",
+                            2500
+                        );
 
                         // Push notification
                         try {
@@ -15768,6 +15577,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                     } else {
                         console.warn("Save response warning:", res);
                         if (window.SyncEngine) window.SyncEngine.updateSyncUI('pending');
+                        showModernToast("Save Failed", (res && (res.error || res.message)) || "Could not save record.", "warning", 3500);
                     }
                 })
                 .withFailureHandler((err) => {
@@ -15778,9 +15588,10 @@ Expense Tracker Pro: 2026 JavaScript Code
                         saveBtn.innerHTML = originalBtnHtml;
                     }
                     if (window.SyncEngine) {
+                        window.SyncEngine.enqueue(isEdit ? 'update' : 'add', entryData, null, true);
                         window.SyncEngine.updateSyncUI('pending');
                     }
-                    showModernToast("Saved on Device", "Saved locally. Google Sheets sync running in background.", "info", 3500);
+                    showModernToast("Saved Offline", "Could not reach server. Will sync in background.", "info", 3500);
                 });
 
             if (isEdit) {
@@ -15793,6 +15604,10 @@ Expense Tracker Pro: 2026 JavaScript Code
             if (saveBtn) {
                 saveBtn.disabled = false;
                 saveBtn.innerHTML = originalBtnHtml;
+            }
+            if (window.SyncEngine) {
+                window.SyncEngine.enqueue(isEdit ? 'update' : 'add', entryData, null, true);
+                window.SyncEngine.updateSyncUI('pending');
             }
         }
     }
@@ -16733,6 +16548,28 @@ Expense Tracker Pro: 2026 JavaScript Code
         }
     }
 
+    function stopRefreshButtonSpin() {
+        document.querySelectorAll('.refresh-btn-header.spinning, .sync-btn-round.spinning').forEach(btn => {
+            const started = parseInt(btn.dataset.spinStart || '0', 10);
+            const remaining = Math.max(0, 600 - (Date.now() - started));
+            clearTimeout(btn._spinTimeout);
+            setTimeout(() => {
+                btn.classList.remove('spinning');
+            }, remaining);
+        });
+    }
+
+    document.addEventListener('click', function (e) {
+        const btn = e.target && e.target.closest ? e.target.closest('.refresh-btn-header, .sync-btn-round') : null;
+        if (!btn) return;
+        btn.classList.add('spinning');
+        btn.dataset.spinStart = String(Date.now());
+        clearTimeout(btn._spinTimeout);
+        btn._spinTimeout = setTimeout(() => {
+            btn.classList.remove('spinning');
+        }, 2500);
+    });
+
     // Refresh functions
     function refreshCurrentMonth() {
         if (window.expenseCache) {
@@ -16741,7 +16578,7 @@ Expense Tracker Pro: 2026 JavaScript Code
             window.expenseCache.invalidate('all_data');
         }
         showAlert("Refreshing Current Month Data", "info");
-        loadMonth(CURRENT_MONTH, false, true); // Force refresh bypassing initial data
+        loadMonth(CURRENT_MONTH, true, true); // Force refresh in background without skeleton animation
     }
 
     function refreshReports() {
@@ -17414,6 +17251,9 @@ color: #ffc107 !important;
 
     // Initialize - Check for saved session
     document.addEventListener('DOMContentLoaded', function () {
+        if (typeof Chart !== 'undefined' && Chart.defaults) {
+            Chart.defaults.animation = false;
+        }
         const today = new Date();
         const year = today.getFullYear();
         const month = (today.getMonth() + 1).toString().padStart(2, '0');
