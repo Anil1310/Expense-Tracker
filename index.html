@@ -9898,6 +9898,17 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
               <i class="fas fa-sync" style="color: #10b981;"></i>
               <span id="sync-indicator" style="display:none; position:absolute; top:2px; right:2px; width:6px; height:6px; background:#10b981; border-radius:50%; animation: pulse 2s infinite;"></span>
             </button>
+            <span id="backend-status-badge" class="badge" style="
+              font-size: 0.65rem; 
+              padding: 4px 8px; 
+              border-radius: 6px; 
+              background: rgba(99, 102, 241, 0.12); 
+              color: #4f46e5; 
+              border: 1px solid rgba(99, 102, 241, 0.25); 
+              margin-left: 6px;
+              white-space: nowrap;">
+              Backend: Checking…
+            </span>
             <button class="header-icon-btn summary-btn" data-bs-toggle="tooltip" data-bs-placement="bottom"
               onclick="showMonthSummaryModal()" title="Month Summary">
               <i class="fas fa-chart-pie" style="color: #3b82f6;"></i>
@@ -11932,6 +11943,21 @@ Expense Tracker Pro: 2026 JavaScript Code
                 if (syncBarText) syncBarText.textContent = 'Sync failed — tap to retry';
             }
         }
+
+        // Update backend status badge
+        const backendBadge = document.getElementById('backend-status-badge');
+        if (backendBadge) {
+            if (window.backendStatus === 'online') {
+                backendBadge.textContent = 'Backend: Online ✓';
+                backendBadge.className = 'badge bg-success';
+            } else if (window.backendStatus === 'offline') {
+                backendBadge.textContent = 'Backend: Offline ✗';
+                backendBadge.className = 'badge bg-danger';
+            } else {
+                backendBadge.textContent = 'Backend: Checking…';
+                backendBadge.className = 'badge bg-secondary';
+            }
+        }
     }
 
     function startAutoSync() {
@@ -12329,6 +12355,77 @@ Expense Tracker Pro: 2026 JavaScript Code
             window.google.script = window.google.script || {};
             window.google.script.run = createBridgeRunner(null, null, undefined);
         })();
+
+        // ── Backend Connectivity Tracker ──
+        window.backendStatus = 'unknown';
+        window.backendLastChecked = 0;
+
+        // ── Test Backend Connection ──
+        window.testBackendConnection = function testBackendConnection() {
+            const btn = document.getElementById('test-backend-btn');
+            const statusEl = document.getElementById('backend-status');
+            if (btn) btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Testing...';
+            if (statusEl) statusEl.textContent = 'Testing backend...';
+
+            const start = Date.now();
+            window.backendLastChecked = start;
+
+            const testPayload = { method: 'checkLogin', args: ['Anil Chahar', '4566'] };
+
+            fetch('/api/apps-script', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(testPayload),
+                redirect: 'follow'
+            })
+                .then(res => res.text())
+                .then(rawText => {
+                    try {
+                        const data = rawText && rawText.trim() ? JSON.parse(rawText) : {};
+                        if (data.success) {
+                            window.backendStatus = 'online';
+                            updateSyncStatusUI('synced');
+                            if (statusEl) {
+                                statusEl.textContent = 'Backend: Online ✓';
+                                statusEl.style.color = '#10b981';
+                            }
+                            if (btn) btn.innerHTML = '<i class="fas fa-check me-2"></i>Backend Online';
+                            return;
+                        }
+                        throw new Error(data?.error || 'Backend returned error');
+                    } catch (e) {
+                        window.backendStatus = 'offline';
+                        updateSyncStatusUI('error');
+                        if (statusEl) {
+                            statusEl.textContent = 'Backend: Offline ✗';
+                            statusEl.style.color = '#ef4444';
+                        }
+                        if (btn) btn.innerHTML = '<i class="fas fa-times me-2"></i>Backend Offline';
+                    }
+                })
+                .catch(err => {
+                    window.backendStatus = 'offline';
+                    updateSyncStatusUI('error');
+                    if (statusEl) {
+                        statusEl.textContent = 'Backend: Offline ✗';
+                        statusEl.style.color = '#ef4444';
+                    }
+                    if (btn) btn.innerHTML = '<i class="fas fa-times me-2"></i>Backend Offline';
+                    console.error("Backend connection test failed:", err);
+                });
+        };
+
+        // Auto-test backend on load
+        setTimeout(() => {
+            if (typeof window.testBackendConnection === 'function') {
+                // Don't auto-test on page load to avoid noise, but set up the status
+                const statusEl = document.getElementById('backend-status');
+                if (statusEl && !statusEl.textContent) {
+                    statusEl.textContent = 'Backend: Checking...';
+                    statusEl.style.color = '#64748b';
+                }
+            }
+        }, 500);
     }
 
     // ── Professional Cloud Sync Engine ─────────────────────────────────────────
