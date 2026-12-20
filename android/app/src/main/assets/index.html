@@ -9594,10 +9594,12 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
                 background: rgba(255, 255, 255, 0.08);
             }
 
-            /* Hide the "All Users" dropdown on ALL mobile / tablet / Android APK screens (keep on desktop) */
+            /* Hide the "All Users" dropdown & dashboard search bar on ALL mobile / tablet / Android APK screens (keep on desktop) */
             @media (max-width: 991.98px), (pointer: coarse) {
                 #admin-user-filter,
-                #admin-user-controls #admin-user-filter {
+                #admin-user-controls #admin-user-filter,
+                #dashboard-page .search-wrapper,
+                #dashboard-page #month-records-search {
                     display: none !important;
                     visibility: hidden !important;
                     width: 0 !important;
@@ -9608,7 +9610,9 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
             }
 
             body.is-android-app #admin-user-filter,
-            body.is-mobile-view #admin-user-filter {
+            body.is-mobile-view #admin-user-filter,
+            body.is-android-app #dashboard-page .search-wrapper,
+            body.is-mobile-view #dashboard-page .search-wrapper {
                 display: none !important;
             }
 
@@ -12058,13 +12062,21 @@ Expense Tracker Pro: 2026 JavaScript Code
         if (adminControls) {
             adminControls.style.display = isAdm ? 'inline-flex' : 'none';
         }
-        // Strictly hide the "All Users" dropdown on Android APK & mobile view (keep it on desktop for Admin)
+        // Strictly hide the "All Users" dropdown & dashboard search bar on Android APK & mobile view (keep on desktop)
         const userFilter = document.getElementById('admin-user-filter');
         if (userFilter) {
             if (isAdm && !isMob) {
                 userFilter.style.removeProperty('display');
             } else {
                 userFilter.style.setProperty('display', 'none', 'important');
+            }
+        }
+        const searchWrapper = document.querySelector('#dashboard-page .search-wrapper');
+        if (searchWrapper) {
+            if (!isMob) {
+                searchWrapper.style.removeProperty('display');
+            } else {
+                searchWrapper.style.setProperty('display', 'none', 'important');
             }
         }
         // Hide Database nav link (and collapse submenu) for standard users

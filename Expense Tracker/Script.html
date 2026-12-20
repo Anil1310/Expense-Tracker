@@ -531,13 +531,21 @@ Expense Tracker Pro: 2026 JavaScript Code
         if (adminControls) {
             adminControls.style.display = isAdm ? 'inline-flex' : 'none';
         }
-        // Strictly hide the "All Users" dropdown on Android APK & mobile view (keep it on desktop for Admin)
+        // Strictly hide the "All Users" dropdown & dashboard search bar on Android APK & mobile view (keep on desktop)
         const userFilter = document.getElementById('admin-user-filter');
         if (userFilter) {
             if (isAdm && !isMob) {
                 userFilter.style.removeProperty('display');
             } else {
                 userFilter.style.setProperty('display', 'none', 'important');
+            }
+        }
+        const searchWrapper = document.querySelector('#dashboard-page .search-wrapper');
+        if (searchWrapper) {
+            if (!isMob) {
+                searchWrapper.style.removeProperty('display');
+            } else {
+                searchWrapper.style.setProperty('display', 'none', 'important');
             }
         }
         // Hide Database nav link (and collapse submenu) for standard users

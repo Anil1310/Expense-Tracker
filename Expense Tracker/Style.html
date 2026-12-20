@@ -9480,10 +9480,12 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
                 background: rgba(255, 255, 255, 0.08);
             }
 
-            /* Hide the "All Users" dropdown on ALL mobile / tablet / Android APK screens (keep on desktop) */
+            /* Hide the "All Users" dropdown & dashboard search bar on ALL mobile / tablet / Android APK screens (keep on desktop) */
             @media (max-width: 991.98px), (pointer: coarse) {
                 #admin-user-filter,
-                #admin-user-controls #admin-user-filter {
+                #admin-user-controls #admin-user-filter,
+                #dashboard-page .search-wrapper,
+                #dashboard-page #month-records-search {
                     display: none !important;
                     visibility: hidden !important;
                     width: 0 !important;
@@ -9494,7 +9496,9 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
             }
 
             body.is-android-app #admin-user-filter,
-            body.is-mobile-view #admin-user-filter {
+            body.is-mobile-view #admin-user-filter,
+            body.is-android-app #dashboard-page .search-wrapper,
+            body.is-mobile-view #dashboard-page .search-wrapper {
                 display: none !important;
             }
 
