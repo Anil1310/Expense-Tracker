@@ -66,61 +66,97 @@ Expense Tracker Pro: 2026 Frontend Code
 
       <!-- Title & Subtitle -->
       <h1 class="divine-login-title">Expenses Tracker Pro</h1>
-      <p class="divine-login-subtitle">Secure Access</p>
+      <p class="divine-login-subtitle" id="auth-subtitle">Sign in to view your expenses</p>
 
-      <!-- User Profile Dropdown -->
-      <div class="divine-input-group">
-        <label for="username" class="divine-label">User Profile</label>
-        <div class="divine-input-box">
-          <i class="fas fa-user divine-icon"></i>
-          <select id="username" class="divine-input" onchange="selectUsername(this)">
-            <option value="">Select User</option>
-            <option value="Anil Chahar">Anil Chahar</option>
-            <option value="Radhika Chahar">Radhika Chahar</option>
-          </select>
-        </div>
+      <!-- Auth Mode Switcher -->
+      <div class="auth-tab-switcher" role="tablist" aria-label="Authentication mode">
+        <button type="button" id="tab-signin" class="auth-tab-btn active" onclick="switchAuthTab('signin')">
+          <i class="fas fa-sign-in-alt me-1"></i>Sign In
+        </button>
+        <button type="button" id="tab-signup" class="auth-tab-btn" onclick="switchAuthTab('signup')">
+          <i class="fas fa-user-plus me-1"></i>Create Account
+        </button>
       </div>
 
-      <!-- Security PIN Input -->
-      <div class="divine-input-group">
-        <label for="password" class="divine-label">Security PIN</label>
-        <div class="divine-input-box">
-          <i class="fas fa-lock divine-icon"></i>
-          <input type="password" id="password" class="divine-input" placeholder="Password" value="4566" required>
-          <i class="fas fa-eye divine-toggle-eye" onclick="togglePassword()"></i>
-        </div>
-      </div>
-
-      <!-- Quick Access -->
-      <div class="divine-input-group mb-3">
-        <label class="divine-label mb-2">Quick Access</label>
-        <div class="quick-login-row d-flex gap-3">
-          <div class="quick-login-card flex-fill" onclick="quickLogin('Anil Chahar')">
-            <div class="quick-avatar admin">
-              <i class="fas fa-user-shield"></i>
-            </div>
-            <div class="quick-info">
-              <span class="quick-name">Anil Chahar</span>
-              <span class="quick-role">Admin</span>
-            </div>
-          </div>
-          <div class="quick-login-card flex-fill" onclick="quickLogin('Radhika Chahar')">
-            <div class="quick-avatar user">
-              <i class="fas fa-user"></i>
-            </div>
-            <div class="quick-info">
-              <span class="quick-name">Radhika Chahar</span>
-              <span class="quick-role">User</span>
-            </div>
+      <!-- SIGN IN PANEL -->
+      <div id="signin-panel">
+        <!-- Username Input -->
+        <div class="divine-input-group">
+          <label for="username" class="divine-label">Username</label>
+          <div class="divine-input-box">
+            <i class="fas fa-user divine-icon"></i>
+            <input type="text" id="username" class="divine-input" placeholder="Enter your username" autocomplete="username" required>
           </div>
         </div>
 
+        <!-- Password Input -->
+        <div class="divine-input-group">
+          <label for="password" class="divine-label">Password</label>
+          <div class="divine-input-box">
+            <i class="fas fa-lock divine-icon"></i>
+            <input type="password" id="password" class="divine-input" placeholder="Enter your password" autocomplete="current-password" required>
+            <i class="fas fa-eye divine-toggle-eye" onclick="togglePassword('password', this)"></i>
+          </div>
+        </div>
+
+        <!-- Sign In Button -->
+        <button id="login-btn" class="divine-sign-in-btn" onclick="login()">
+          <i class="fas fa-sign-in-alt me-2"></i>Sign In
+        </button>
+
+        <p class="auth-helper-text">
+          New here? <a href="#" onclick="event.preventDefault(); switchAuthTab('signup');">Create an account</a> with your name, username &amp; password.
+        </p>
       </div>
 
-      <!-- Sign In Button -->
-      <button id="login-btn" class="divine-sign-in-btn" onclick="login()">
-        <i class="fas fa-sign-in-alt me-2"></i>Sign In
-      </button>
+      <!-- CREATE ACCOUNT PANEL -->
+      <div id="signup-panel" style="display: none;">
+        <!-- Full Name Input -->
+        <div class="divine-input-group">
+          <label for="reg-name" class="divine-label">Full Name</label>
+          <div class="divine-input-box">
+            <i class="fas fa-id-card divine-icon"></i>
+            <input type="text" id="reg-name" class="divine-input" placeholder="Enter your full name" autocomplete="name" required>
+          </div>
+        </div>
+
+        <!-- Username Input -->
+        <div class="divine-input-group">
+          <label for="reg-username" class="divine-label">Username</label>
+          <div class="divine-input-box">
+            <i class="fas fa-at divine-icon"></i>
+            <input type="text" id="reg-username" class="divine-input" placeholder="Choose a unique username" autocomplete="username" required>
+          </div>
+        </div>
+
+        <!-- Password Input -->
+        <div class="divine-input-group">
+          <label for="reg-password" class="divine-label">Password</label>
+          <div class="divine-input-box">
+            <i class="fas fa-lock divine-icon"></i>
+            <input type="password" id="reg-password" class="divine-input" placeholder="Min. 4 characters" autocomplete="new-password" required>
+            <i class="fas fa-eye divine-toggle-eye" onclick="togglePassword('reg-password', this)"></i>
+          </div>
+        </div>
+
+        <!-- Confirm Password Input -->
+        <div class="divine-input-group">
+          <label for="reg-confirm-password" class="divine-label">Confirm Password</label>
+          <div class="divine-input-box">
+            <i class="fas fa-check-circle divine-icon"></i>
+            <input type="password" id="reg-confirm-password" class="divine-input" placeholder="Re-enter your password" autocomplete="new-password" required>
+          </div>
+        </div>
+
+        <!-- Create Account Button -->
+        <button id="register-btn" class="divine-sign-in-btn" onclick="registerAccount()">
+          <i class="fas fa-user-plus me-2"></i>Create Account
+        </button>
+
+        <p class="auth-helper-text">
+          Already have an account? <a href="#" onclick="event.preventDefault(); switchAuthTab('signin');">Sign In</a>
+        </p>
+      </div>
 
       <div id="error-msg" class="error-message" style="display: none; margin-top: 10px;"></div>
     </div>
@@ -450,6 +486,16 @@ Expense Tracker Pro: 2026 Frontend Code
                 <input type="text" id="month-records-search" class="form-control" placeholder="Search..."
                   style="padding-left: 24px; height: 26px; border-radius: 6px; font-size: 0.78rem; margin: 0 !important;"
                   onkeyup="filterMonthRecords()">
+              </div>
+              <!-- Admin-only User Filter & Manage Users -->
+              <div id="admin-user-controls" class="admin-only-controls" style="display: none; align-items: center; gap: 6px; margin-left: 8px;">
+                <select id="admin-user-filter" class="form-select form-select-sm admin-user-filter-select" onchange="filterMonthRecords()" title="Filter entries by user">
+                  <option value="all">All Users</option>
+                </select>
+                <button type="button" class="admin-users-btn" onclick="openAdminUsersModal()" title="View &amp; Manage Registered Users">
+                  <i class="fas fa-users-cog"></i>
+                  <span>Users</span>
+                </button>
               </div>
             </div>
 
@@ -1684,6 +1730,49 @@ Expense Tracker Pro: 2026 Frontend Code
         <div class="modal-footer border-top-0" style="padding: 12px 24px; background: rgba(0, 0, 0, 0.02);">
           <button type="button" class="btn btn-secondary px-4 rounded-pill" data-bs-dismiss="modal"
             style="font-size: 0.8rem;">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Registered Users Modal -->
+  <div class="modal fade" id="adminUsersModal" tabindex="-1" aria-labelledby="adminUsersModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content" style="border-radius: 16px; overflow: hidden; border: none; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);">
+        <div class="modal-header" style="background: linear-gradient(135deg, #4361ee, #7209b7); color: #fff; border: none;">
+          <h5 class="modal-title fw-bold" id="adminUsersModalLabel">
+            <i class="fas fa-users-cog me-2"></i>Registered Users &amp; Data Access
+          </h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body" style="padding: 18px 22px;">
+          <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div style="font-size: 0.85rem; color: #64748b;">
+              As Admin (<strong>Anil Chahar</strong>), you can view and manage expenses across all users. Standard users only see data entered by them.
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary" onclick="loadAdminUsersList()">
+              <i class="fas fa-sync-alt me-1"></i>Refresh
+            </button>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="admin-users-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Username</th>
+                  <th>Role</th>
+                  <th class="text-end">Entries</th>
+                  <th class="text-end">Total Spend</th>
+                  <th class="text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-users-tbody">
+                <tr>
+                  <td colspan="6" class="text-center text-muted py-4">Loading users...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>

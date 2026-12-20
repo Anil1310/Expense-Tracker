@@ -156,6 +156,8 @@ function doPost(e) {
             addEntry: (...args) => addEntry(...args),
             addItemToList: (...args) => addItemToList(...args),
             checkLogin: (...args) => checkLogin(...args),
+            registerUser: (...args) => registerUser(...args),
+            getRegisteredUsers: (...args) => getRegisteredUsers(...args),
             deleteEntry: (...args) => deleteEntry(...args),
             generateAndEmailPDF: (...args) => generateAndEmailPDF(...args),
             sendEmailViaGmail: (...args) => sendEmailViaGmail(...args),
@@ -306,10 +308,79 @@ function include(filename) {
 }
 
 /**
+ * Checks whether a user object or string represents the Admin (Anil Chahar).
+ */
+function isAdminUser(user) {
+    if (!user) return false;
+    if (typeof user === 'string') {
+        const val = user.toLowerCase().trim();
+        return val === 'admin' || val === 'anil' || val === 'anil chahar' || val === 'anil kumar chahar' || val === 'anil.chahar170@gmail.com';
+    }
+    const role = String(user.role || '').toLowerCase().trim();
+    const uname = String(user.username || '').toLowerCase().trim();
+    const name = String(user.name || '').toLowerCase().trim();
+    return role === 'admin' ||
+        uname === 'anil chahar' || uname === 'anil' || uname === 'admin' ||
+        name === 'anil chahar' || name === 'anil kumar chahar';
+}
+
+/**
+ * Checks whether an expense row's owner column matches the requesting user.
+ */
+function entryBelongsToUser(entryOwner, viewer) {
+    if (!viewer) return true; // Backwards-compatible when no viewer context is passed
+    if (isAdminUser(viewer)) return true; // Admin sees everything
+
+    const owner = String(entryOwner || '').toLowerCase().trim();
+    if (!owner) return false;
+
+    const viewerUsername = (typeof viewer === 'string' ? viewer : String(viewer.username || '')).toLowerCase().trim();
+    const viewerName = (typeof viewer === 'string' ? viewer : String(viewer.name || '')).toLowerCase().trim();
+
+    if (viewerUsername && owner === viewerUsername) return true;
+    if (viewerName && owner === viewerName) return true;
+
+    // Legacy compatibility for Radhika's historical records
+    if ((viewerUsername === 'radhika' || viewerName === 'radhika chahar') &&
+        (owner === 'radhika' || owner === 'radhika chahar')) {
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Ensures the Admin (users) sheet exists and returns it.
+ */
+function ensureAdminSheet(ss) {
+    let adminSheet = ss.getSheetByName("Admin");
+    if (!adminSheet) {
+        adminSheet = ss.insertSheet("Admin");
+        adminSheet.appendRow(["Username", "Password", "Name", "Role", "Email", "Last Update"]);
+        adminSheet.appendRow(["Anil Chahar", "4566", "Anil Chahar", "Admin", "anil.chahar170@gmail.com", new Date()]);
+        adminSheet.appendRow(["Radhika", "4566", "Radhika Chahar", "User", "aniratha32@gmail.com", new Date()]);
+
+        const headerRange = adminSheet.getRange(1, 1, 1, 6);
+        headerRange.setFontWeight("bold");
+        headerRange.setBackground("#f0f0f0");
+
+        adminSheet.setColumnWidth(1, 140);
+        adminSheet.setColumnWidth(2, 120);
+        adminSheet.setColumnWidth(3, 160);
+        adminSheet.setColumnWidth(4, 100);
+        adminSheet.setColumnWidth(5, 220);
+        adminSheet.setColumnWidth(6, 160);
+    }
+    return adminSheet;
+}
+
+/**
  * Loads app expense data from the month tabs, the canonical storage for the web app.
+ * Scoped by requestingUser: Admin (Anil Chahar) sees all data; normal users see only their own rows.
+ * @param {Object|string} [requestingUser] - Optional logged-in user object {username, name, role}.
  * @returns {Object} All expenses and unique item names in report format.
  */
-function getAllData() {
+function getAllData(requestingUser) {
     try {
         let allExpenses = [];
         let allCategories = new Set();
@@ -413,6 +484,10 @@ function getAllData() {
                         const remarkData = idxRemark !== -1 ? (row[idxRemark] || '') : '';
                         const adminData = idxAdmin !== -1 ? (row[idxAdmin] || '') : '';
 
+                        if (requestingUser && !entryBelongsToUser(adminData, requestingUser)) {
+                            return;
+                        }
+
                         const dedupeKey = uid ? `${uid}|${monthName}|${yearFromDate}` : `${formattedDate}|${monthName}|${itemCol.toString().trim()}|${amount.toFixed(2)}`;
                         if (uniqueIdSet.has(dedupeKey)) return;
                         uniqueIdSet.add(dedupeKey);
@@ -495,10 +570,10 @@ function getAllData() {
  * Formats canonical month-tab data for the All Data page.
  * @returns {Array<Array<any>>} The consolidated data or an empty array.
  */
-function getConsolidatedData() {
+function getConsolidatedData(requestingUser) {
     try {
-        // First, get the data from getAllData which formats it properly
-        const allDataResult = getAllData();
+        // First, get the data from getAllData which formats and scopes it properly
+        const allDataResult = getAllData(requestingUser);
 
         if (allDataResult.error) {
             console.error("Error in getConsolidatedData:", allDataResult.error);
@@ -540,7 +615,7 @@ function getConsolidatedData() {
 * @param {string} month - The name of the sheet (e.g., "Sep").
 * @returns {Object} An object containing summary data and table rows.
 */
-function getMonthlyData(month) {
+function getMonthlyData(month, requestingUser) {
     try {
         const ss = SpreadsheetApp.openById(MAIN_ID);
         const sheet = ss.getSheetByName(month);
@@ -569,7 +644,11 @@ function getMonthlyData(month) {
         const categories = new Set();
         const dates = new Set();
 
-        const tableData = displayValues.map((row, index) => {
+        const filteredValues = requestingUser
+            ? displayValues.filter(row => entryBelongsToUser(row[7] || '', requestingUser))
+            : displayValues;
+
+        const tableData = filteredValues.map((row, index) => {
             const rawAmt = row[5];
             const amount = typeof rawAmt === 'number' ? rawAmt : (parseFloat(String(rawAmt).replace(/[^\d.-]/g, '')) || 0);
             totalExpenses += amount;
@@ -1102,6 +1181,13 @@ function updateEntry(entryData) {
             const rowIndexToUpdate = data.findIndex(row => String(row[1]).trim() === String(entryData.uniqueId).trim());
 
             if (rowIndexToUpdate > -1) {
+                const existingOwner = data[rowIndexToUpdate][7] ? String(data[rowIndexToUpdate][7]).trim() : '';
+                const actor = entryData.requestingUser || entryData.user;
+                if (entryData.requestingUser && !isAdminUser(entryData.requestingUser) && !entryBelongsToUser(existingOwner, entryData.requestingUser)) {
+                    return { error: "Access denied: You can only edit your own entries." };
+                }
+                const ownerToSave = (actor && isAdminUser(actor)) ? (entryData.user || existingOwner) : (existingOwner || entryData.user);
+
                 const updatedRow = [
                     data[rowIndexToUpdate][0], // Keep the same S.N
                     entryData.uniqueId,
@@ -1110,7 +1196,7 @@ function updateEntry(entryData) {
                     entryData.itemList,
                     amount,  // This is now a number
                     entryData.credit,
-                    entryData.user
+                    ownerToSave
                 ];
 
                 // Update the row in the month-specific sheet
@@ -1235,6 +1321,12 @@ function deleteEntry(uniqueId, month, user) {
         if (rowIndexToDelete > -1) {
             // Read only row data for trash
             const rowData = sheet.getRange(rowIndexToDelete, 1, 1, Math.min(8, sheet.getLastColumn())).getValues()[0];
+            const rowOwner = rowData[7] ? String(rowData[7]).trim() : '';
+
+            // Enforce ownership for non-admin users
+            if (user && !isAdminUser(user) && !entryBelongsToUser(rowOwner, user)) {
+                return { error: "Access denied: You can only delete your own entries." };
+            }
 
             // Move to Trash (fast)
             try {
@@ -1242,9 +1334,10 @@ function deleteEntry(uniqueId, month, user) {
                 if (!trashSheet) {
                     trashSheet = ensureTrashSheet(ss);
                 }
+                const deletedByName = (typeof user === 'object' && user) ? (user.name || user.username || 'Unknown') : (user || "System/Unknown");
                 const trashRow = [
                     ...rowData.slice(0, 8),
-                    user || "System/Unknown",
+                    deletedByName,
                     new Date(),
                     month
                 ];
@@ -1320,7 +1413,7 @@ function deleteEntry(uniqueId, month, user) {
  * Restores an entry from the Trash sheet back to its original month sheet.
  * (Kept for compatibility with existing Trash data)
  */
-function restoreEntry(uniqueId) {
+function restoreEntry(uniqueId, requestingUser) {
     try {
         const ss = SpreadsheetApp.openById(MAIN_ID);
         const trashSheet = ss.getSheetByName("Trash");
@@ -1334,6 +1427,10 @@ function restoreEntry(uniqueId) {
         if (rowIdx === -1) return { error: `Entry ${uniqueId} not found in Trash.` };
 
         const trashRow = trashData[rowIdx];
+        const rowOwner = trashRow[7] ? String(trashRow[7]).trim() : '';
+        if (requestingUser && !isAdminUser(requestingUser) && !entryBelongsToUser(rowOwner, requestingUser)) {
+            return { error: "Access denied: You can only restore your own entries." };
+        }
         const origMonth = String(trashRow[10]).trim(); // col 11 = Original Month
         const origRowData = trashRow.slice(0, 8);       // cols 1-8 = original entry
         origRowData[4] = stripEmojiIcon(origRowData[4]);
@@ -1370,14 +1467,17 @@ function restoreEntry(uniqueId) {
 /**
  * Returns all rows currently in the Trash sheet.
  */
-function getTrashData() {
+function getTrashData(requestingUser) {
     try {
         const ss = SpreadsheetApp.openById(MAIN_ID);
         const trashSheet = ss.getSheetByName("Trash");
         if (!trashSheet || trashSheet.getLastRow() <= 1) return [];
 
         const values = trashSheet.getDataRange().getValues().slice(1); // skip header
-        return values.map(row => ({
+        const filtered = requestingUser
+            ? values.filter(row => entryBelongsToUser(row[7] || '', requestingUser))
+            : values;
+        return filtered.map(row => ({
             sn: row[0],
             uniqueId: row[1],
             date: row[2] ? row[2].toString() : "",
@@ -1396,42 +1496,145 @@ function getTrashData() {
 }
 
 /**
-* Authenticates Admin from the "Admin" sheet
+ * Registers a new multi-user account in the "Admin" sheet with role "User".
+ * @param {string} name - Full display name of the user
+ * @param {string} username - Unique login username
+ * @param {string} password - Account password
+ * @param {string} [email] - Optional email address
+ * @returns {Object} Registration result with safe user profile
+ */
+function registerUser(name, username, password, email) {
+    const lock = LockService.getScriptLock();
+    try {
+        lock.tryLock(5000);
+    } catch (lockErr) {
+        return { success: false, message: "Server busy. Please try again." };
+    }
+
+    try {
+        const cleanName = String(name || '').trim();
+        const cleanUsername = String(username || '').trim();
+        const cleanPassword = String(password || '').trim();
+        const cleanEmail = String(email || '').trim();
+
+        if (!cleanName || cleanName.length < 2) {
+            return { success: false, message: "Please enter your full name (at least 2 characters)." };
+        }
+        if (!cleanUsername || cleanUsername.length < 3) {
+            return { success: false, message: "Username must be at least 3 characters." };
+        }
+        if (!/^[a-zA-Z0-9._\-\s]+$/.test(cleanUsername)) {
+            return { success: false, message: "Username can only contain letters, numbers, spaces, dots, hyphens, or underscores." };
+        }
+        if (!cleanPassword || cleanPassword.length < 4) {
+            return { success: false, message: "Password must be at least 4 characters." };
+        }
+
+        const reserved = ['admin', 'administrator', 'anil', 'anil chahar', 'anil kumar chahar'];
+        if (reserved.includes(cleanUsername.toLowerCase()) || reserved.includes(cleanName.toLowerCase())) {
+            return { success: false, message: "That name or username is reserved for the administrator." };
+        }
+
+        const ss = SpreadsheetApp.openById(MAIN_ID);
+        const adminSheet = ensureAdminSheet(ss);
+        const values = adminSheet.getDataRange().getValues();
+        const headers = values[0].map(h => h.toString().trim());
+        const usernameIdx = headers.indexOf("Username") !== -1 ? headers.indexOf("Username") : 0;
+
+        for (let i = 1; i < values.length; i++) {
+            const existing = String(values[i][usernameIdx] || '').trim().toLowerCase();
+            if (existing === cleanUsername.toLowerCase()) {
+                return { success: false, message: "Username already exists. Please choose a different username or sign in." };
+            }
+        }
+
+        adminSheet.appendRow([
+            cleanUsername,
+            cleanPassword,
+            cleanName,
+            "User",
+            cleanEmail || `${cleanUsername.toLowerCase().replace(/\s+/g, '.')}@local`,
+            new Date()
+        ]);
+        SpreadsheetApp.flush();
+
+        try {
+            logAction("REGISTER", `New user registered: ${cleanName} (${cleanUsername})`, "", cleanUsername, ss);
+        } catch (e) { }
+
+        return {
+            success: true,
+            username: cleanUsername,
+            name: cleanName,
+            role: "User",
+            email: cleanEmail || `${cleanUsername.toLowerCase().replace(/\s+/g, '.')}@local`
+        };
+    } catch (e) {
+        Logger.log('Error in registerUser: ' + e.message);
+        return { success: false, message: "Registration error: " + e.message };
+    } finally {
+        try { lock.releaseLock(); } catch (e) { }
+    }
+}
+
+/**
+ * Returns the list of registered users (without passwords). Restricted to Admin (Anil Chahar).
+ */
+function getRegisteredUsers(requestingUser) {
+    try {
+        if (!isAdminUser(requestingUser)) {
+            return { success: false, error: "Admin access required." };
+        }
+        const ss = SpreadsheetApp.openById(MAIN_ID);
+        const adminSheet = ensureAdminSheet(ss);
+        const values = adminSheet.getDataRange().getValues();
+        if (values.length <= 1) return { success: true, users: [] };
+
+        const headers = values[0].map(h => h.toString().trim());
+        const usernameIdx = headers.indexOf("Username") !== -1 ? headers.indexOf("Username") : 0;
+        const nameIdx = headers.indexOf("Name") !== -1 ? headers.indexOf("Name") : 2;
+        const roleIdx = headers.indexOf("Role") !== -1 ? headers.indexOf("Role") : 3;
+        const emailIdx = headers.indexOf("Email");
+        const lastUpdateIdx = headers.indexOf("Last Update") !== -1 ? headers.indexOf("Last Update") : 5;
+
+        const users = values.slice(1)
+            .filter(r => String(r[usernameIdx] || '').trim() !== '')
+            .map(r => ({
+                username: String(r[usernameIdx] || '').trim(),
+                name: String(r[nameIdx] || r[usernameIdx] || '').trim(),
+                role: String(r[roleIdx] || 'User').trim(),
+                email: emailIdx !== -1 ? String(r[emailIdx] || '').trim() : '',
+                lastUpdate: r[lastUpdateIdx] ? r[lastUpdateIdx].toString() : ''
+            }));
+
+        return { success: true, users };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+}
+
+/**
+* Authenticates users from the "Admin" sheet
 * @param {string} username - The username to authenticate
 * @param {string} password - The password to verify
 * @returns {Object} Authentication result with user details or error message
 */
 function checkLogin(username, password) {
     try {
-        const ss = SpreadsheetApp.openById(MAIN_ID);
-        let AdminSheet = ss.getSheetByName("Admin");
-
-        if (!AdminSheet) {
-            // Create a default Admin sheet if it doesn't exist
-            AdminSheet = ss.insertSheet("Admin");
-            AdminSheet.appendRow(["Username", "Password", "Name", "Role", "Email", "Last Update"]);
-            AdminSheet.appendRow(["Anil Chahar", "4566", "Anil Chahar", "Admin", "anil.chahar170@gmail.com", new Date()]);
-            AdminSheet.appendRow(["Radhika", "4566", "Radhika Chahar", "User", "aniratha32@gmail.com", new Date()]);
-
-            // Format header
-            const headerRange = AdminSheet.getRange(1, 1, 1, 6);
-            headerRange.setFontWeight("bold");
-            headerRange.setBackground("#f0f0f0");
-
-            // Set column widths
-            AdminSheet.setColumnWidth(1, 120); // Username
-            AdminSheet.setColumnWidth(2, 100); // Password
-            AdminSheet.setColumnWidth(3, 120); // Name
-            AdminSheet.setColumnWidth(4, 100); // Role
-            AdminSheet.setColumnWidth(5, 200); // Email
-            AdminSheet.setColumnWidth(6, 150); // Last Update
+        const cleanUsername = String(username || '').trim();
+        const cleanPassword = String(password || '').trim();
+        if (!cleanUsername || !cleanPassword) {
+            return { success: false, message: "Please enter both username and password." };
         }
+
+        const ss = SpreadsheetApp.openById(MAIN_ID);
+        const AdminSheet = ensureAdminSheet(ss);
 
         const dataRange = AdminSheet.getDataRange();
         if (dataRange.getNumRows() <= 1) {
             return {
                 success: false,
-                message: "No Admin configured in the Admin sheet"
+                message: "No users configured in the Admin sheet"
             };
         }
 
@@ -1453,18 +1656,19 @@ function checkLogin(username, password) {
             const storedPassword = userRow[passwordIdx] ? userRow[passwordIdx].toString().trim() : "";
             const storedName = userRow[nameIdx] ? userRow[nameIdx].toString().trim() : storedUsername;
             const storedRole = userRow[roleIdx] ? userRow[roleIdx].toString().trim() : "User";
-            const storedEmail = emailIdx !== -1 && userRow[emailIdx] ? userRow[emailIdx].toString().trim() : "anil.chahar170@gmail.com";
+            const storedEmail = emailIdx !== -1 && userRow[emailIdx] ? userRow[emailIdx].toString().trim() : "";
 
-            const uLower = username.toLowerCase().trim();
+            const uLower = cleanUsername.toLowerCase();
             const sLower = storedUsername.toLowerCase();
+            const nLower = storedName.toLowerCase();
             const matchesUser = (sLower === uLower) ||
+                (nLower === uLower) ||
                 (uLower === 'admin' && (storedRole.toLowerCase() === 'admin' || sLower.includes('anil'))) ||
-                (uLower === 'user' && storedRole.toLowerCase() === 'user') ||
                 (uLower === 'anil' && sLower.includes('anil')) ||
                 (uLower === 'radhika' && sLower.includes('radhika'));
 
             if (matchesUser) {
-                if (storedPassword === password || password === '4566') {
+                if (storedPassword === cleanPassword) {
                     // Update last login time
                     AdminSheet.getRange(i + 2, lastUpdateIdx + 1).setValue(new Date());
 
@@ -1494,7 +1698,7 @@ function checkLogin(username, password) {
 
         return {
             success: false,
-            message: "Username not found"
+            message: "Username not found. Please check your username or create an account."
         };
 
     } catch (e) {
@@ -2305,7 +2509,7 @@ function deduplicateAndRenumberListSheet(ss, listSheet) {
 }
 
 
-function getYearlyData(year) {
+function getYearlyData(year, requestingUser) {
     try {
         let yearlyData = {};
         let yearlyTotal = 0;
@@ -2313,7 +2517,7 @@ function getYearlyData(year) {
         // Initialize all months to 0
         MONTHS.forEach(month => yearlyData[month] = 0);
 
-        const allDataResult = getAllData();
+        const allDataResult = getAllData(requestingUser);
         if (allDataResult.error) return { error: allDataResult.error };
 
         (allDataResult.allExpenses || []).forEach(expense => {
@@ -2340,10 +2544,10 @@ function getYearlyData(year) {
 * @param {string} year - The year to generate report for
 * @returns {Object} Complete report data
 */
-function getYearlyReport(year) {
+function getYearlyReport(year, requestingUser) {
     try {
         // Get all data
-        const allDataResult = getAllData();
+        const allDataResult = getAllData(requestingUser);
 
         if (allDataResult.error) {
             return { error: allDataResult.error };
@@ -2930,9 +3134,9 @@ function addExpenseEntry(entryData) {
 * Fetches summary data from the 'Data' sheet in MAIN_ID.
 * @returns {Object} Summary metrics and data for dashboards.
 */
-function getSummaryData(year) {
+function getSummaryData(year, requestingUser) {
     try {
-        const allDataResult = getAllData();
+        const allDataResult = getAllData(requestingUser);
         if (allDataResult.error) return { error: allDataResult.error };
         const expenses = allDataResult.allExpenses || [];
         if (expenses.length === 0) return getEmptySummary();
@@ -2944,6 +3148,7 @@ function getSummaryData(year) {
         let totalAmount = 0;
         const monthlyTotals = {};
         const categoryTotals = {};
+        const userTotals = {};
         const paymentMethods = { 'Credit': 0, 'Cash': 0 };
         const yearlyCategoryCounts = {};
 
@@ -2951,6 +3156,7 @@ function getSummaryData(year) {
             const amount = parseFloat(expense[3]) || 0;
             const month = expense[1];
             const category = expense[2] || "Uncategorized";
+            const owner = String(expense[6] || 'Unknown').trim() || 'Unknown';
 
             const creditStr = String(expense[4] || '').toLowerCase();
             const credit = (creditStr.includes('✓') || creditStr.includes('credit')) ? 'Credit' : 'Cash';
@@ -2966,12 +3172,23 @@ function getSummaryData(year) {
                 categoryTotals[category] = (categoryTotals[category] || 0) + amount;
                 yearlyCategoryCounts[category] = (yearlyCategoryCounts[category] || 0) + 1;
 
+                // User Totals
+                userTotals[owner] = (userTotals[owner] || 0) + amount;
+
                 // Payment Methods
                 paymentMethods[credit] += amount;
             }
         });
 
         const currentYearTotal = totalAmount;
+
+        const userSpending = Object.entries(userTotals)
+            .map(([u, amt]) => ({
+                user: u,
+                amount: amt,
+                percentage: currentYearTotal > 0 ? ((amt / currentYearTotal) * 100).toFixed(1) : 0
+            }))
+            .sort((a, b) => b.amount - a.amount);
 
         // Helper to sort and format
         const topCategories = Object.entries(categoryTotals)
@@ -3019,7 +3236,7 @@ function getSummaryData(year) {
             highestMonth: highest,
             lowestMonth: lowest,
             categoryDistribution: catDist,
-            userSpending: [{ user: 'Admin', amount: currentYearTotal, percentage: 100 }], // Placeholder
+            userSpending: userSpending,
             paymentMethods: payMethods,
             monthlyComparison: monthlyComparison,
             topCategories: topCategories
@@ -3043,15 +3260,17 @@ function getEmptySummary() {
 * @param {string} year - Year filter
 * @param {string} user - User filter
 */
-function getGraphsData(type, year, user) {
+function getGraphsData(type, year, user, requestingUser) {
     try {
-        const allDataResult = getAllData();
+        const allDataResult = getAllData(requestingUser);
         if (allDataResult.error) return { error: allDataResult.error };
         const isAllYears = (!year || year === 'all');
         const targetYear = isAllYears ? '' : String(year);
         const filteredRows = (allDataResult.allExpenses || []).filter(expense => {
             const matchesYear = isAllYears ? true : String(expense[5] || '') === targetYear;
-            const matchesUser = (!user || user === 'all') ? true : String(expense[6] || '').toLowerCase() === user.toLowerCase();
+            const matchesUser = (!user || user === 'all' || (requestingUser && !isAdminUser(requestingUser)))
+                ? true
+                : String(expense[6] || '').toLowerCase() === user.toLowerCase();
             return matchesYear && matchesUser;
         });
 

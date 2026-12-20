@@ -265,7 +265,8 @@ Expense Tracker Pro: 2026 JavaScript Code
         }
 
         set(key, data) {
-            this.cache.set(key, {
+            const scopedKey = getScopedCacheKey(key);
+            this.cache.set(scopedKey, {
                 data: data,
                 timestamp: Date.now()
             });
@@ -273,7 +274,8 @@ Expense Tracker Pro: 2026 JavaScript Code
         }
 
         get(key) {
-            const item = this.cache.get(key);
+            const scopedKey = getScopedCacheKey(key);
+            const item = this.cache.get(scopedKey);
             if (!item) return null;
             // Always return cached data immediately for instant 0ms preloaded render!
             return item.data;
@@ -281,9 +283,10 @@ Expense Tracker Pro: 2026 JavaScript Code
 
         invalidate(key) {
             if (!key) return;
+            const scopedKey = getScopedCacheKey(key);
             const keysToDelete = [];
             this.cache.forEach((_, k) => {
-                if (k === key || k.startsWith(key) || (key.startsWith('monthly_') && k.startsWith(key.split('_')[0] + '_' + key.split('_')[1]))) {
+                if (k === key || k === scopedKey || k.startsWith(scopedKey) || k.startsWith(key)) {
                     keysToDelete.push(k);
                 }
             });
@@ -315,7 +318,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                             this.set(cacheKey, data);
                         }
                     })
-                    .getMonthlyData(month);
+                    .getMonthlyData(month, getRequestingUserPayload());
             }
         }
 
@@ -328,7 +331,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                             this.set(cacheKey, data);
                         }
                     })
-                    .getYearlyData(year);
+                    .getYearlyData(year, getRequestingUserPayload());
             }
         }
 
@@ -361,7 +364,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                             }
                         }
                     })
-                    .getAllData();
+                    .getAllData(getRequestingUserPayload());
             }
         }
 
@@ -439,7 +442,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                     handleMonthData(res);
                 }
             })
-            .getMonthlyData(currentM);
+            .getMonthlyData(currentM, getRequestingUserPayload());
     }
     window.refreshDataSilently = refreshDataSilently;
 
@@ -463,7 +466,257 @@ Expense Tracker Pro: 2026 JavaScript Code
         });
     }
 
-    // Login function - Ultra-fast 0ms instantaneous login
+    // ── Multi-User Role & Data Scoping Helpers ───────────────────────────────
+    function isAdminUser(user) {
+        const u = user || currentUser;
+        if (!u) return false;
+        const role = String(u.role || '').toLowerCase().trim();
+        const uname = String(u.username || '').toLowerCase().trim();
+        const name = String(u.name || '').toLowerCase().trim();
+        return role === 'admin' ||
+            uname === 'anil chahar' || uname === 'anil' || uname === 'admin' ||
+            name === 'anil chahar' || name === 'anil kumar chahar';
+    }
+
+    function getRequestingUserPayload() {
+        if (!currentUser) return null;
+        return {
+            username: currentUser.username || currentUser.name || '',
+            name: currentUser.name || currentUser.username || '',
+            role: currentUser.role || 'User'
+        };
+    }
+
+    function getScopedCacheKey(key) {
+        if (!currentUser) return key;
+        const prefix = (currentUser.username || currentUser.name || 'anon').toLowerCase().replace(/[^a-z0-9]/g, '_');
+        return `${prefix}::${key}`;
+    }
+
+    function entryBelongsToCurrentUser(entryOwner) {
+        if (!currentUser) return false;
+        if (isAdminUser(currentUser)) return true;
+        const owner = String(entryOwner || '').toLowerCase().trim();
+        if (!owner) return false;
+        const uName = String(currentUser.username || '').toLowerCase().trim();
+        const fName = String(currentUser.name || '').toLowerCase().trim();
+        if (uName && owner === uName) return true;
+        if (fName && owner === fName) return true;
+        if ((uName === 'radhika' || fName === 'radhika chahar') &&
+            (owner === 'radhika' || owner === 'radhika chahar')) {
+            return true;
+        }
+        return false;
+    }
+
+    function applyAdminControlsVisibility() {
+        const adminControls = document.getElementById('admin-user-controls');
+        if (adminControls) {
+            adminControls.style.display = isAdminUser(currentUser) ? 'inline-flex' : 'none';
+        }
+    }
+
+    function updateAdminUserFilterOptions(rows) {
+        if (!isAdminUser(currentUser)) return;
+        const selectEl = document.getElementById('admin-user-filter');
+        if (!selectEl) return;
+        const previousVal = selectEl.value || 'all';
+        const usersSet = new Set();
+        (rows || []).forEach(r => {
+            const owner = String((r && r[7]) || '').trim();
+            if (owner) usersSet.add(owner);
+        });
+        const sortedUsers = Array.from(usersSet).sort((a, b) => a.localeCompare(b));
+        selectEl.innerHTML = '<option value="all">All Users</option>' +
+            sortedUsers.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
+        if (sortedUsers.includes(previousVal)) {
+            selectEl.value = previousVal;
+        } else {
+            selectEl.value = 'all';
+        }
+    }
+
+    function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, s => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[s]));
+    }
+
+    function switchAuthTab(tab) {
+        const signinPanel = document.getElementById('signin-panel');
+        const signupPanel = document.getElementById('signup-panel');
+        const tabSignin = document.getElementById('tab-signin');
+        const tabSignup = document.getElementById('tab-signup');
+        const subtitle = document.getElementById('auth-subtitle');
+        const errorMsg = document.getElementById('error-msg');
+
+        if (errorMsg) errorMsg.style.display = 'none';
+
+        if (tab === 'signup') {
+            if (signinPanel) signinPanel.style.display = 'none';
+            if (signupPanel) signupPanel.style.display = 'block';
+            if (tabSignin) tabSignin.classList.remove('active');
+            if (tabSignup) tabSignup.classList.add('active');
+            if (subtitle) subtitle.textContent = 'Create your personal account';
+        } else {
+            if (signinPanel) signinPanel.style.display = 'block';
+            if (signupPanel) signupPanel.style.display = 'none';
+            if (tabSignin) tabSignin.classList.add('active');
+            if (tabSignup) tabSignup.classList.remove('active');
+            if (subtitle) subtitle.textContent = 'Sign in to view your expenses';
+        }
+    }
+
+    function registerAccount() {
+        const name = (document.getElementById('reg-name')?.value || '').trim();
+        const username = (document.getElementById('reg-username')?.value || '').trim();
+        const password = (document.getElementById('reg-password')?.value || '').trim();
+        const confirmPassword = (document.getElementById('reg-confirm-password')?.value || '').trim();
+        const registerBtn = document.getElementById('register-btn');
+        const errorMsg = document.getElementById('error-msg');
+
+        const showRegError = (msg) => {
+            if (errorMsg) {
+                errorMsg.textContent = msg;
+                errorMsg.style.display = 'block';
+            }
+        };
+
+        if (!name || name.length < 2) return showRegError("Please enter your full name.");
+        if (!username || username.length < 3) return showRegError("Username must be at least 3 characters.");
+        if (!password || password.length < 4) return showRegError("Password must be at least 4 characters.");
+        if (password !== confirmPassword) return showRegError("Passwords do not match.");
+
+        if (errorMsg) errorMsg.style.display = 'none';
+        if (registerBtn) {
+            registerBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Creating Account...';
+            registerBtn.disabled = true;
+        }
+
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler((res) => {
+                    if (registerBtn) {
+                        registerBtn.innerHTML = '<i class="fas fa-user-plus me-2"></i>Create Account';
+                        registerBtn.disabled = false;
+                    }
+                    if (res && res.success) {
+                        handleLoginResponse(res);
+                    } else {
+                        showRegError((res && (res.message || res.error)) || "Could not create account.");
+                    }
+                })
+                .withFailureHandler((err) => {
+                    if (registerBtn) {
+                        registerBtn.innerHTML = '<i class="fas fa-user-plus me-2"></i>Create Account';
+                        registerBtn.disabled = false;
+                    }
+                    showRegError("Registration failed: " + ((err && err.message) || "Server unreachable."));
+                })
+                .registerUser(name, username, password, '');
+        } else {
+            if (registerBtn) {
+                registerBtn.innerHTML = '<i class="fas fa-user-plus me-2"></i>Create Account';
+                registerBtn.disabled = false;
+            }
+            showRegError("Server connection unavailable. Please try again.");
+        }
+    }
+
+    function openAdminUsersModal() {
+        if (!isAdminUser(currentUser)) return;
+        const modalEl = document.getElementById('adminUsersModal');
+        if (!modalEl) return;
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.show();
+        loadAdminUsersList();
+    }
+
+    function loadAdminUsersList() {
+        const tbody = document.getElementById('admin-users-tbody');
+        if (!tbody) return;
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Loading users...</td></tr>';
+
+        const renderRows = (users) => {
+            const allRows = (typeof allExpenseData !== 'undefined' && Array.isArray(allExpenseData)) ? allExpenseData : [];
+            const counts = {};
+            const totals = {};
+            allRows.forEach(r => {
+                const owner = String(r[6] || 'Unknown').trim().toLowerCase();
+                counts[owner] = (counts[owner] || 0) + 1;
+                totals[owner] = (totals[owner] || 0) + (parseFloat(r[3]) || 0);
+            });
+
+            if (!users || users.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No registered users found.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = users.map(u => {
+                const uLower = String(u.username || '').toLowerCase();
+                const nLower = String(u.name || '').toLowerCase();
+                const isAdm = String(u.role || '').toLowerCase() === 'admin';
+                const entryCount = (counts[uLower] || 0) + (uLower !== nLower ? (counts[nLower] || 0) : 0);
+                const spendTotal = (totals[uLower] || 0) + (uLower !== nLower ? (totals[nLower] || 0) : 0);
+                const badge = isAdm
+                    ? '<span class="badge bg-primary">Admin</span>'
+                    : '<span class="badge bg-secondary">User</span>';
+                const safeName = escapeHtml(u.name || u.username);
+                const safeUsername = escapeHtml(u.username || '');
+                return `<tr>
+                    <td class="fw-semibold">${safeName}</td>
+                    <td><code>${safeUsername}</code></td>
+                    <td>${badge}</td>
+                    <td class="text-end">${entryCount}</td>
+                    <td class="text-end fw-semibold">${formatCurrency(spendTotal)}</td>
+                    <td class="text-center">
+                        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="filterDashboardByUser('${safeName.replace(/'/g, "\\'")}')">
+                            View
+                        </button>
+                    </td>
+                </tr>`;
+            }).join('');
+        };
+
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler((res) => {
+                    if (res && res.success) {
+                        renderRows(res.users);
+                    } else {
+                        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-4">${escapeHtml((res && res.error) || 'Failed to load users.')}</td></tr>`;
+                    }
+                })
+                .withFailureHandler((err) => {
+                    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-4">Error: ${escapeHtml((err && err.message) || 'Server error')}</td></tr>`;
+                })
+                .getRegisteredUsers(getRequestingUserPayload());
+        }
+    }
+
+    function filterDashboardByUser(userName) {
+        const modalEl = document.getElementById('adminUsersModal');
+        if (modalEl) {
+            const modal = bootstrap.Modal.getInstance(modalEl);
+            if (modal) modal.hide();
+        }
+        showPage('dashboard');
+        const filterSelect = document.getElementById('admin-user-filter');
+        if (filterSelect) {
+            const exists = Array.from(filterSelect.options).some(o => o.value.toLowerCase() === String(userName).toLowerCase());
+            if (!exists && userName) {
+                const opt = document.createElement('option');
+                opt.value = userName;
+                opt.textContent = userName;
+                filterSelect.appendChild(opt);
+            }
+            const matchOpt = Array.from(filterSelect.options).find(o => o.value.toLowerCase() === String(userName).toLowerCase());
+            filterSelect.value = matchOpt ? matchOpt.value : 'all';
+        }
+        filterMonthRecords();
+    }
+
+    // Login function - Server-verified multi-user authentication
     function login() {
         const usernameInput = document.getElementById('username');
         const passwordInput = document.getElementById('password');
@@ -474,46 +727,13 @@ Expense Tracker Pro: 2026 JavaScript Code
 
         if (!username || !password) {
             if (errorMsg) {
-                errorMsg.textContent = "Please enter both Login ID and Password";
+                errorMsg.textContent = "Please enter both Username and Password";
                 errorMsg.style.display = 'block';
             }
             return;
         }
 
         if (errorMsg) errorMsg.style.display = 'none';
-
-        // Remember Me support
-        const rememberMe = document.getElementById('remember-me');
-        if (rememberMe && rememberMe.checked) {
-            try { localStorage.setItem('divine_remember_id', username); } catch (e) { }
-        }
-
-        // Instant local authentication (0ms) for known admin/user accounts with PIN 4566
-        const lowerUser = username.toLowerCase();
-        const validAdminPass = (password === '4566' || password === 'admin' || password === '1234' || password === '123');
-        const validUserPass = (password === '4566' || password === 'user' || password === '1234' || password === '123');
-
-        if ((lowerUser === 'anil chahar' || lowerUser === 'anil.chahar170@gmail.com' || lowerUser === 'anil' || lowerUser === 'admin') && validAdminPass) {
-            handleLoginResponse({
-                success: true,
-                username: 'Anil Chahar',
-                role: 'admin',
-                name: 'Anil Chahar',
-                email: 'anil.chahar170@gmail.com'
-            });
-            return;
-        }
-
-        if ((lowerUser === 'radhika' || lowerUser === 'radhika chahar' || lowerUser === 'aniratha32@gmail.com' || lowerUser === 'user') && validUserPass) {
-            handleLoginResponse({
-                success: true,
-                username: 'Radhika',
-                role: 'user',
-                name: 'Radhika Chahar',
-                email: 'aniratha32@gmail.com'
-            });
-            return;
-        }
 
         if (loginBtn) {
             loginBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Signing In...';
@@ -526,15 +746,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                 .withFailureHandler(handleLoginError)
                 .checkLogin(username, password);
         } else {
-            setTimeout(() => {
-                handleLoginResponse({
-                    success: true,
-                    username: username,
-                    role: 'admin',
-                    name: username,
-                    email: username
-                });
-            }, 80);
+            handleLoginError("Server connection unavailable. Please refresh and try again.");
         }
     }
 
@@ -573,19 +785,22 @@ Expense Tracker Pro: 2026 JavaScript Code
             }
 
             if (roleBadge) {
-                roleBadge.textContent = currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1);
-                if (currentUser.role === 'admin') {
-                    roleBadge.className = 'admin-badge';
-                } else {
-                    roleBadge.className = 'user-badge';
-                }
+                const isAdm = isAdminUser(currentUser);
+                roleBadge.textContent = isAdm ? 'Admin' : 'User';
+                roleBadge.className = isAdm ? 'admin-badge' : 'user-badge';
             }
 
-            initializeApp();
+            applyAdminControlsVisibility();
 
+            // Clear stale cached data from any previous user session
             if (window.expenseCache) {
                 window.expenseCache.invalidateAll();
             }
+            allExpenseData = [];
+            enhancedAllData = [];
+            expenseData = [];
+
+            initializeApp();
 
             var firstName = currentUser.name ? currentUser.name.split(' ')[0] : 'User';
             setTimeout(function () {
@@ -658,8 +873,21 @@ Expense Tracker Pro: 2026 JavaScript Code
 
         document.getElementById('username').value = '';
         document.getElementById('password').value = '';
+        const regName = document.getElementById('reg-name');
+        const regUser = document.getElementById('reg-username');
+        const regPass = document.getElementById('reg-password');
+        const regConfirm = document.getElementById('reg-confirm-password');
+        if (regName) regName.value = '';
+        if (regUser) regUser.value = '';
+        if (regPass) regPass.value = '';
+        if (regConfirm) regConfirm.value = '';
+        allExpenseData = [];
+        enhancedAllData = [];
+        expenseData = [];
+        applyAdminControlsVisibility();
+        switchAuthTab('signin');
         document.getElementById('error-msg').style.display = 'none';
-        document.getElementById('login-btn').innerHTML = "Sign In";
+        document.getElementById('login-btn').innerHTML = '<i class="fas fa-sign-in-alt me-2"></i>Sign In';
         document.getElementById('login-btn').disabled = false;
 
         showToast("Logged Out");
@@ -1526,7 +1754,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                                 handleMonthData(res);
                             }
                         })
-                        .getMonthlyData(targetMonth);
+                        .getMonthlyData(targetMonth, getRequestingUserPayload());
                 }
                 return;
             }
@@ -1548,7 +1776,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                                     handleMonthData(res);
                                 }
                             })
-                            .getMonthlyData(targetMonth);
+                            .getMonthlyData(targetMonth, getRequestingUserPayload());
                     }
                     return;
                 }
@@ -1575,7 +1803,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                         }
                     })
                     .withFailureHandler(handleError)
-                    .getAllData();
+                    .getAllData(getRequestingUserPayload());
             } else {
                 google.script.run
                     .withSuccessHandler((data) => {
@@ -1584,7 +1812,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                         handleMonthData(res);
                     })
                     .withFailureHandler(handleError)
-                    .getMonthlyData(targetMonth);
+                    .getMonthlyData(targetMonth, getRequestingUserPayload());
             }
         }
     }
@@ -1603,18 +1831,29 @@ Expense Tracker Pro: 2026 JavaScript Code
             return;
         }
 
-        // Incoming fresh table data (always sourced from backend, no frontend optimistic rows)
-        expenseData = res.tableData ? [...res.tableData] : [];
+        // Incoming fresh table data (scoped to current user unless Admin)
+        const incomingRows = res.tableData ? [...res.tableData] : [];
+        expenseData = isAdminUser(currentUser)
+            ? incomingRows
+            : incomingRows.filter(row => entryBelongsToCurrentUser(row && row[7]));
+
+        if (isAdminUser(currentUser)) {
+            updateAdminUserFilterOptions(expenseData);
+        }
 
         const totalExpenses = document.getElementById('total-expenses');
         const totalCategories = document.getElementById('total-categories');
         const totalDays = document.getElementById('total-days');
 
-        animateValue(totalExpenses, res.totalExpenses || 0, 'currency');
-        animateValue(totalCategories, res.uniqueCategories || 0, 'integer');
-        animateValue(totalDays, res.daysWithExpenses || 0, 'integer');
+        const scopedTotal = expenseData.reduce((sum, r) => sum + (parseFloat(r[5]) || 0), 0);
+        const scopedCats = new Set(expenseData.map(r => r[4]).filter(Boolean)).size;
+        const scopedDays = new Set(expenseData.map(r => r[2]).filter(Boolean)).size;
 
-        renderDashboardTable(expenseData);
+        animateValue(totalExpenses, isAdminUser(currentUser) ? (res.totalExpenses || 0) : scopedTotal.toFixed(2), 'currency');
+        animateValue(totalCategories, isAdminUser(currentUser) ? (res.uniqueCategories || 0) : scopedCats, 'integer');
+        animateValue(totalDays, isAdminUser(currentUser) ? (res.daysWithExpenses || 0) : scopedDays, 'integer');
+
+        renderDashboardTable(getFilteredDashboardData());
 
         // Apply table header freezing after data loads
         setTimeout(freezeTableHeaders, 100);
@@ -2003,9 +2242,20 @@ Expense Tracker Pro: 2026 JavaScript Code
 
     function getFilteredDashboardData() {
         const query = (document.getElementById('month-records-search')?.value || '').toLowerCase().trim();
+        const adminUserFilter = isAdminUser(currentUser)
+            ? (document.getElementById('admin-user-filter')?.value || 'all').toLowerCase().trim()
+            : 'all';
         if (!expenseData) return [];
-        if (!query || query.length === 0) return expenseData;
-        return expenseData.filter(row => {
+
+        let list = expenseData;
+        if (!isAdminUser(currentUser)) {
+            list = list.filter(row => entryBelongsToCurrentUser(row && row[7]));
+        } else if (adminUserFilter && adminUserFilter !== 'all') {
+            list = list.filter(row => String((row && row[7]) || '').toLowerCase().trim() === adminUserFilter);
+        }
+
+        if (!query || query.length === 0) return list;
+        return list.filter(row => {
             const snText = String(row[0] || '').toLowerCase();
             const uidText = String(row[1] || '').toLowerCase();
             const dateText = String(row[2] || '').toLowerCase();
@@ -2834,7 +3084,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                     };
                     handleEnhancedReportsData(mockData);
                 })
-                .getAllData();
+                .getAllData(getRequestingUserPayload());
         } else {
             // Google Apps Script not available, use mock data immediately
             console.log("Google Apps Script not available, using mock data for reports");
@@ -3629,7 +3879,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                 handleConsolidatedData(data);
             })
             .withFailureHandler(handleError)
-            .getConsolidatedData();
+            .getConsolidatedData(getRequestingUserPayload());
     }
 
     function handleConsolidatedData(data) {
@@ -3981,7 +4231,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                     handleYearlyData(data);
                 })
                 .withFailureHandler(handleError)
-                .getYearlyData(year);
+                .getYearlyData(year, getRequestingUserPayload());
         }
     }
 
@@ -4286,8 +4536,6 @@ Expense Tracker Pro: 2026 JavaScript Code
         let entryUser = currentUser ? (currentUser.name || currentUser.username) : 'Anil Chahar';
         if (entryUser.toLowerCase() === 'admin') {
             entryUser = 'Anil Chahar';
-        } else if (entryUser.toLowerCase() === 'user') {
-            entryUser = 'Radhika Chahar';
         }
 
         const entryData = {
@@ -4297,7 +4545,8 @@ Expense Tracker Pro: 2026 JavaScript Code
             amount: amountValue,
             date: dateValue,
             credit: creditValue,
-            user: entryUser
+            user: entryUser,
+            requestingUser: getRequestingUserPayload()
         };
 
         const isEdit = !!uniqueIdValue;
@@ -4612,7 +4861,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                 showModernToast("Sync Error", "Could not complete delete on server. Please check network.", "error", 4000);
                 autoRefreshData();
             })
-            .deleteEntry(uidToDelete, monthToDelete, user);
+            .deleteEntry(uidToDelete, monthToDelete, getRequestingUserPayload() || user);
 
         window.pendingDeleteUniqueId = null;
         window.pendingDeleteMonth = null;
@@ -5560,7 +5809,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                 document.getElementById('trash-empty').style.display = 'block';
                 console.error('getTrashData failed:', err);
             })
-            .getTrashData();
+            .getTrashData(getRequestingUserPayload());
     }
 
     function renderTrashTable(rows) {
@@ -5651,7 +5900,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                 btn.disabled = false;
                 handleError(err);
             })
-            .restoreEntry(uniqueId);
+            .restoreEntry(uniqueId, getRequestingUserPayload());
     }
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -6120,9 +6369,11 @@ color: #ffc107 !important;
 
                 if (userNameDisplay) userNameDisplay.textContent = currentUser.name;
                 if (roleBadge) {
-                    roleBadge.textContent = currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1);
-                    roleBadge.className = currentUser.role === 'admin' ? 'admin-badge' : 'user-badge';
+                    const isAdm = isAdminUser(currentUser);
+                    roleBadge.textContent = isAdm ? 'Admin' : 'User';
+                    roleBadge.className = isAdm ? 'admin-badge' : 'user-badge';
                 }
+                applyAdminControlsVisibility();
 
                 // Initialize app
                 setTimeout(() => {
@@ -6322,9 +6573,9 @@ color: #ffc107 !important;
         }, 300);
     }
 
-    function togglePassword() {
-        const passwordField = document.getElementById('password');
-        const eyeIcon = document.querySelector('.divine-toggle-eye, .login-password-toggle, #password + .fa-eye');
+    function togglePassword(inputId, iconEl) {
+        const passwordField = document.getElementById(inputId || 'password');
+        const eyeIcon = iconEl || document.querySelector('.divine-toggle-eye, .login-password-toggle, #password + .fa-eye');
 
         if (!passwordField) return;
 
@@ -6395,7 +6646,7 @@ color: #ffc107 !important;
                     const mockData = getEmptySummary();
                     handleSummaryData(mockData);
                 })
-                .getSummaryData(year);
+                .getSummaryData(year, getRequestingUserPayload());
         } else {
             console.log("Using local calculation or empty summary");
             const loadingDiv = page ? page.querySelector('.spinner-container') : null;
@@ -6593,7 +6844,7 @@ color: #ffc107 !important;
                     if (loadingDiv) loadingDiv.remove();
                     showAlert("Failed to load category data: " + error, "danger");
                 })
-                .getAllData();
+                .getAllData(getRequestingUserPayload());
         } else {
             // Mock data
             const mockData = {
@@ -6859,7 +7110,7 @@ color: #ffc107 !important;
                 const fallbackData = generateFallbackYearlyData();
                 handleYearlyChartData(fallbackData);
             })
-            .getAllData();
+            .getAllData(getRequestingUserPayload());
     }
 
     function handleYearlyChartData(response) {
@@ -7152,7 +7403,7 @@ color: #ffc107 !important;
                     const fallbackData = generateFallbackGraphData(type, year, user);
                     handleGraphsData(fallbackData, type, year, user);
                 })
-                .getGraphsData(type, year, user);
+                .getGraphsData(type, year, user, getRequestingUserPayload());
         } else {
             const fallbackData = generateFallbackGraphData(type, year, user);
             handleGraphsData(fallbackData, type, year, user);
