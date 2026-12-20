@@ -9480,15 +9480,28 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
                 background: rgba(255, 255, 255, 0.08);
             }
 
+            /* Hide the "All Users" dropdown on ALL mobile / tablet / Android APK screens (keep on desktop) */
+            @media (max-width: 991.98px), (pointer: coarse) {
+                #admin-user-filter,
+                #admin-user-controls #admin-user-filter {
+                    display: none !important;
+                    visibility: hidden !important;
+                    width: 0 !important;
+                    height: 0 !important;
+                    overflow: hidden !important;
+                    pointer-events: none !important;
+                }
+            }
+
+            body.is-android-app #admin-user-filter,
+            body.is-mobile-view #admin-user-filter {
+                display: none !important;
+            }
+
             @media (max-width: 768px) {
                 .admin-only-controls {
                     margin-left: 0 !important;
                     margin-top: 4px;
-                }
-
-                /* Hide the "All Users" dropdown in mobile view (keep it on desktop for Admin) */
-                #admin-user-filter {
-                    display: none !important;
                 }
 
                 /* Ultra-compact Registered Users & Data Access modal on mobile */

@@ -511,11 +511,34 @@ Expense Tracker Pro: 2026 JavaScript Code
 
     const SESSION_DURATION_MS = 10 * 24 * 60 * 60 * 1000; // 10 days persistent login
 
+    function isAndroidOrMobileView() {
+        const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+        const isAndroidApk = /ExpenseTrackerAndroid/i.test(ua);
+        const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+        const isNarrow = (typeof window !== 'undefined') && window.innerWidth <= 991;
+        return isAndroidApk || isMobileUa || isNarrow;
+    }
+
     function applyAdminControlsVisibility() {
         const isAdm = isAdminUser(currentUser);
+        const isMob = isAndroidOrMobileView();
+        if (document.body) {
+            document.body.classList.toggle('is-android-app', /ExpenseTrackerAndroid/i.test(navigator.userAgent || ''));
+            document.body.classList.toggle('is-mobile-view', isMob);
+        }
+
         const adminControls = document.getElementById('admin-user-controls');
         if (adminControls) {
             adminControls.style.display = isAdm ? 'inline-flex' : 'none';
+        }
+        // Strictly hide the "All Users" dropdown on Android APK & mobile view (keep it on desktop for Admin)
+        const userFilter = document.getElementById('admin-user-filter');
+        if (userFilter) {
+            if (isAdm && !isMob) {
+                userFilter.style.removeProperty('display');
+            } else {
+                userFilter.style.setProperty('display', 'none', 'important');
+            }
         }
         // Hide Database nav link (and collapse submenu) for standard users
         const dbNavItem = document.getElementById('databaseNavItem');
@@ -527,6 +550,11 @@ Expense Tracker Pro: 2026 JavaScript Code
             if (dbSubmenu) dbSubmenu.classList.remove('show');
         }
     }
+    window.addEventListener('resize', () => {
+        if (typeof currentUser !== 'undefined' && currentUser) {
+            applyAdminControlsVisibility();
+        }
+    });
 
     function updateAdminUserFilterOptions(rows) {
         if (!isAdminUser(currentUser)) return;

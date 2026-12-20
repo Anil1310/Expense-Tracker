@@ -9594,15 +9594,28 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
                 background: rgba(255, 255, 255, 0.08);
             }
 
+            /* Hide the "All Users" dropdown on ALL mobile / tablet / Android APK screens (keep on desktop) */
+            @media (max-width: 991.98px), (pointer: coarse) {
+                #admin-user-filter,
+                #admin-user-controls #admin-user-filter {
+                    display: none !important;
+                    visibility: hidden !important;
+                    width: 0 !important;
+                    height: 0 !important;
+                    overflow: hidden !important;
+                    pointer-events: none !important;
+                }
+            }
+
+            body.is-android-app #admin-user-filter,
+            body.is-mobile-view #admin-user-filter {
+                display: none !important;
+            }
+
             @media (max-width: 768px) {
                 .admin-only-controls {
                     margin-left: 0 !important;
                     margin-top: 4px;
-                }
-
-                /* Hide the "All Users" dropdown in mobile view (keep it on desktop for Admin) */
-                #admin-user-filter {
-                    display: none !important;
                 }
 
                 /* Ultra-compact Registered Users & Data Access modal on mobile */
@@ -12025,11 +12038,34 @@ Expense Tracker Pro: 2026 JavaScript Code
 
     const SESSION_DURATION_MS = 10 * 24 * 60 * 60 * 1000; // 10 days persistent login
 
+    function isAndroidOrMobileView() {
+        const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+        const isAndroidApk = /ExpenseTrackerAndroid/i.test(ua);
+        const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+        const isNarrow = (typeof window !== 'undefined') && window.innerWidth <= 991;
+        return isAndroidApk || isMobileUa || isNarrow;
+    }
+
     function applyAdminControlsVisibility() {
         const isAdm = isAdminUser(currentUser);
+        const isMob = isAndroidOrMobileView();
+        if (document.body) {
+            document.body.classList.toggle('is-android-app', /ExpenseTrackerAndroid/i.test(navigator.userAgent || ''));
+            document.body.classList.toggle('is-mobile-view', isMob);
+        }
+
         const adminControls = document.getElementById('admin-user-controls');
         if (adminControls) {
             adminControls.style.display = isAdm ? 'inline-flex' : 'none';
+        }
+        // Strictly hide the "All Users" dropdown on Android APK & mobile view (keep it on desktop for Admin)
+        const userFilter = document.getElementById('admin-user-filter');
+        if (userFilter) {
+            if (isAdm && !isMob) {
+                userFilter.style.removeProperty('display');
+            } else {
+                userFilter.style.setProperty('display', 'none', 'important');
+            }
         }
         // Hide Database nav link (and collapse submenu) for standard users
         const dbNavItem = document.getElementById('databaseNavItem');
@@ -12041,6 +12077,11 @@ Expense Tracker Pro: 2026 JavaScript Code
             if (dbSubmenu) dbSubmenu.classList.remove('show');
         }
     }
+    window.addEventListener('resize', () => {
+        if (typeof currentUser !== 'undefined' && currentUser) {
+            applyAdminControlsVisibility();
+        }
+    });
 
     function updateAdminUserFilterOptions(rows) {
         if (!isAdminUser(currentUser)) return;
