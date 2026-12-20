@@ -9985,8 +9985,8 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
           </ul>
         </li>
 
-        <!-- Database Submenu -->
-        <li class="nav-item">
+        <!-- Database Submenu (Admin Only) -->
+        <li class="nav-item" id="databaseNavItem" style="display: none;">
           <a id="databaseNavLink" class="nav-link collapsed" data-bs-toggle="collapse" data-bs-target="#databaseSubmenu"
             aria-expanded="false" onclick="handleDatabaseMenu(event)">
             <i class="fas fa-database fa-fw nav-icon" style="color: #6366f1 !important;"></i>
@@ -11973,10 +11973,22 @@ Expense Tracker Pro: 2026 JavaScript Code
         return false;
     }
 
+    const SESSION_DURATION_MS = 10 * 24 * 60 * 60 * 1000; // 10 days persistent login
+
     function applyAdminControlsVisibility() {
+        const isAdm = isAdminUser(currentUser);
         const adminControls = document.getElementById('admin-user-controls');
         if (adminControls) {
-            adminControls.style.display = isAdminUser(currentUser) ? 'inline-flex' : 'none';
+            adminControls.style.display = isAdm ? 'inline-flex' : 'none';
+        }
+        // Hide Database nav link (and collapse submenu) for standard users
+        const dbNavItem = document.getElementById('databaseNavItem');
+        if (dbNavItem) {
+            dbNavItem.style.display = isAdm ? '' : 'none';
+        }
+        if (!isAdm) {
+            const dbSubmenu = document.getElementById('databaseSubmenu');
+            if (dbSubmenu) dbSubmenu.classList.remove('show');
         }
     }
 
@@ -12224,11 +12236,14 @@ Expense Tracker Pro: 2026 JavaScript Code
         const errorMsg = document.getElementById('error-msg');
 
         if (response.success) {
+            const now = Date.now();
             currentUser = {
                 username: response.username,
                 role: response.role,
                 name: response.name,
-                email: response.email
+                email: response.email,
+                loginAt: now,
+                sessionExpiresAt: now + SESSION_DURATION_MS
             };
 
             localStorage.setItem('currentUser', JSON.stringify(currentUser));
@@ -17819,36 +17834,60 @@ color: #ffc107 !important;
         const dateInput = document.getElementById('date');
         if (dateInput) dateInput.value = `${year}-${month}-${day}`;
 
-        // Check for saved session in localStorage
+        // Check for saved 10-day session in localStorage
         const savedUser = localStorage.getItem('currentUser');
         if (savedUser) {
             try {
-                currentUser = JSON.parse(savedUser);
-                // Restore session
-                document.getElementById('login-section').classList.add('d-none');
-                document.getElementById('main-app').classList.remove('d-none');
+                const parsedUser = JSON.parse(savedUser);
+                const now = Date.now();
 
-                const userNameDisplay = document.getElementById('user-name-display');
-                const roleBadge = document.getElementById('user-role-badge');
-
-                if (userNameDisplay) userNameDisplay.textContent = currentUser.name;
-                if (roleBadge) {
-                    const isAdm = isAdminUser(currentUser);
-                    roleBadge.textContent = isAdm ? 'Admin' : 'User';
-                    roleBadge.className = isAdm ? 'admin-badge' : 'user-badge';
+                // If legacy session has no expiry timestamp yet, give it a fresh 10-day window
+                if (!parsedUser.sessionExpiresAt) {
+                    parsedUser.loginAt = parsedUser.loginAt || now;
+                    parsedUser.sessionExpiresAt = now + SESSION_DURATION_MS;
+                    localStorage.setItem('currentUser', JSON.stringify(parsedUser));
                 }
-                applyAdminControlsVisibility();
 
-                // Initialize app
-                setTimeout(() => {
-                    initializeApp();
-                }, 100);
+                // Expire session after 10 days
+                if (now >= parsedUser.sessionExpiresAt) {
+                    currentUser = null;
+                    localStorage.removeItem('currentUser');
+                    if (window.expenseCache) window.expenseCache.invalidateAll();
+                    document.getElementById('login-section').classList.remove('d-none');
+                    document.getElementById('main-app').classList.add('d-none');
+                    const errorMsg = document.getElementById('error-msg');
+                    if (errorMsg) {
+                        errorMsg.textContent = "Your 10-day session has expired. Please sign in again.";
+                        errorMsg.style.display = 'block';
+                    }
+                } else {
+                    currentUser = parsedUser;
+                    // Restore session
+                    document.getElementById('login-section').classList.add('d-none');
+                    document.getElementById('main-app').classList.remove('d-none');
 
-                // Re-fetch profile photo so it shows on reload
-                if (typeof google !== 'undefined' && google.script) {
-                    google.script.run
-                        .withSuccessHandler(updateAvatarUI)
-                        .getProfilePhoto(currentUser.username);
+                    const userNameDisplay = document.getElementById('user-name-display');
+                    const roleBadge = document.getElementById('user-role-badge');
+
+                    if (userNameDisplay) userNameDisplay.textContent = currentUser.name;
+                    if (roleBadge) {
+                        const isAdm = isAdminUser(currentUser);
+                        roleBadge.textContent = isAdm ? 'Admin' : 'User';
+                        roleBadge.className = isAdm ? 'admin-badge' : 'user-badge';
+                    }
+                    applyAdminControlsVisibility();
+
+                    // Initialize app
+                    setTimeout(() => {
+                        initializeApp();
+                    }, 100);
+
+                    // Re-fetch profile photo so it shows on reload
+                    if (typeof google !== 'undefined' && google.script) {
+                        google.script.run
+                            .withSuccessHandler(updateAvatarUI)
+                            .getProfilePhoto(currentUser.username);
+                    }
                 }
             } catch (e) {
                 // Invalid saved data, show login
