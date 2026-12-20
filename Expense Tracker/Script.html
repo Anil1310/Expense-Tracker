@@ -531,8 +531,8 @@ Expense Tracker Pro: 2026 JavaScript Code
         if (adminControls) {
             adminControls.style.display = isAdm ? 'inline-flex' : 'none';
         }
-        // Admin sees both "All Users" dropdown and "Users" button on BOTH desktop and mobile;
-        // Standard Users see ONLY the search bar.
+        // On mobile: Admin sees ONLY "All Users" + "Users" buttons (no search bar);
+        // Standard Users see ONLY the search bar. On desktop: Admin sees all three.
         const userFilter = document.getElementById('admin-user-filter');
         if (userFilter) {
             if (isAdm) {
@@ -543,7 +543,11 @@ Expense Tracker Pro: 2026 JavaScript Code
         }
         const searchWrapper = document.querySelector('#dashboard-page .search-wrapper');
         if (searchWrapper) {
-            searchWrapper.style.removeProperty('display');
+            if (isAdm && isMob) {
+                searchWrapper.style.setProperty('display', 'none', 'important');
+            } else {
+                searchWrapper.style.removeProperty('display');
+            }
         }
         // Hide Database nav link (and collapse submenu) for standard users
         const dbNavItem = document.getElementById('databaseNavItem');
