@@ -1590,22 +1590,40 @@ function getRegisteredUsers(requestingUser) {
         const values = adminSheet.getDataRange().getValues();
         if (values.length <= 1) return { success: true, users: [] };
 
-        const headers = values[0].map(h => h.toString().trim());
-        const usernameIdx = headers.indexOf("Username") !== -1 ? headers.indexOf("Username") : 0;
-        const nameIdx = headers.indexOf("Name") !== -1 ? headers.indexOf("Name") : 2;
-        const roleIdx = headers.indexOf("Role") !== -1 ? headers.indexOf("Role") : 3;
-        const emailIdx = headers.indexOf("Email");
-        const lastUpdateIdx = headers.indexOf("Last Update") !== -1 ? headers.indexOf("Last Update") : 5;
+        const headers = values[0].map(h => h.toString().trim().toLowerCase());
+        const findCol = (names, fallback) => {
+            for (const n of names) {
+                const idx = headers.indexOf(n);
+                if (idx !== -1) return idx;
+            }
+            return fallback;
+        };
+        const usernameIdx = findCol(["username", "user", "login id"], 0);
+        const nameIdx = findCol(["name", "full name", "display name"], 2);
+        const roleIdx = findCol(["role", "type", "access"], 3);
+        const emailIdx = findCol(["email", "mail"], -1);
+        const lastUpdateIdx = findCol(["last update", "last login", "updated"], 5);
 
         const users = values.slice(1)
             .filter(r => String(r[usernameIdx] || '').trim() !== '')
-            .map(r => ({
-                username: String(r[usernameIdx] || '').trim(),
-                name: String(r[nameIdx] || r[usernameIdx] || '').trim(),
-                role: String(r[roleIdx] || 'User').trim(),
-                email: emailIdx !== -1 ? String(r[emailIdx] || '').trim() : '',
-                lastUpdate: r[lastUpdateIdx] ? r[lastUpdateIdx].toString() : ''
-            }));
+            .map(r => {
+                let rawName = String(r[nameIdx] || r[usernameIdx] || '').trim();
+                let rawRole = String(r[roleIdx] || 'User').trim();
+                // Handle sheets where Name and Role columns were swapped (e.g. Role holds "Anil Chahar" and Name holds "Admin")
+                if ((rawName.toLowerCase() === 'admin' || rawName.toLowerCase() === 'user') &&
+                    rawRole.toLowerCase() !== 'admin' && rawRole.toLowerCase() !== 'user') {
+                    const tmp = rawName;
+                    rawName = rawRole;
+                    rawRole = tmp;
+                }
+                return {
+                    username: String(r[usernameIdx] || '').trim(),
+                    name: rawName,
+                    role: rawRole,
+                    email: emailIdx !== -1 ? String(r[emailIdx] || '').trim() : '',
+                    lastUpdate: r[lastUpdateIdx] ? r[lastUpdateIdx].toString() : ''
+                };
+            });
 
         return { success: true, users };
     } catch (e) {
@@ -1640,22 +1658,35 @@ function checkLogin(username, password) {
 
         // Get all user data starting from row 2 (skip header)
         const AdminData = dataRange.getValues().slice(1);
-        const headers = dataRange.getValues()[0].map(h => h.toString().trim());
+        const headers = dataRange.getValues()[0].map(h => h.toString().trim().toLowerCase());
+        const findCol = (names, fallback) => {
+            for (const n of names) {
+                const idx = headers.indexOf(n);
+                if (idx !== -1) return idx;
+            }
+            return fallback;
+        };
 
-        const usernameIdx = headers.indexOf("Username") !== -1 ? headers.indexOf("Username") : 0;
-        const passwordIdx = headers.indexOf("Password") !== -1 ? headers.indexOf("Password") : 1;
-        const nameIdx = headers.indexOf("Name") !== -1 ? headers.indexOf("Name") : 2;
-        const roleIdx = headers.indexOf("Role") !== -1 ? headers.indexOf("Role") : 3;
-        const emailIdx = headers.indexOf("Email");
-        const lastUpdateIdx = headers.indexOf("Last Update") !== -1 ? headers.indexOf("Last Update") : 5;
+        const usernameIdx = findCol(["username", "user", "login id"], 0);
+        const passwordIdx = findCol(["password", "pin", "pass"], 1);
+        const nameIdx = findCol(["name", "full name", "display name"], 2);
+        const roleIdx = findCol(["role", "type", "access"], 3);
+        const emailIdx = findCol(["email", "mail"], -1);
+        const lastUpdateIdx = findCol(["last update", "last login", "updated"], 5);
 
         // Search for the username
         for (let i = 0; i < AdminData.length; i++) {
             const userRow = AdminData[i];
             const storedUsername = userRow[usernameIdx] ? userRow[usernameIdx].toString().trim() : "";
             const storedPassword = userRow[passwordIdx] ? userRow[passwordIdx].toString().trim() : "";
-            const storedName = userRow[nameIdx] ? userRow[nameIdx].toString().trim() : storedUsername;
-            const storedRole = userRow[roleIdx] ? userRow[roleIdx].toString().trim() : "User";
+            let storedName = userRow[nameIdx] ? userRow[nameIdx].toString().trim() : storedUsername;
+            let storedRole = userRow[roleIdx] ? userRow[roleIdx].toString().trim() : "User";
+            if ((storedName.toLowerCase() === 'admin' || storedName.toLowerCase() === 'user') &&
+                storedRole.toLowerCase() !== 'admin' && storedRole.toLowerCase() !== 'user') {
+                const tmp = storedName;
+                storedName = storedRole;
+                storedRole = tmp;
+            }
             const storedEmail = emailIdx !== -1 && userRow[emailIdx] ? userRow[emailIdx].toString().trim() : "";
 
             const uLower = cleanUsername.toLowerCase();
