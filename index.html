@@ -9600,6 +9600,96 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
                     margin-top: 4px;
                 }
             }
+
+            /* ── Tight content-fit widths for S.N, Unique ID, Date, Item List, Amount (Web + APK) ── */
+            #dashboard-page .table,
+            #reports-page .table {
+                table-layout: auto !important;
+                width: 100% !important;
+            }
+
+            #dashboard-page .table th:nth-child(1),
+            #dashboard-page .table td:nth-child(1),
+            #reports-page .table th:nth-child(1),
+            #reports-page .table td:nth-child(1) {
+                width: 1% !important;
+                min-width: 36px !important;
+                max-width: 52px !important;
+                white-space: nowrap !important;
+                padding-left: 6px !important;
+                padding-right: 6px !important;
+                text-align: center !important;
+            }
+
+            #dashboard-page .table th:nth-child(2),
+            #dashboard-page .table td:nth-child(2),
+            #reports-page .table th:nth-child(2),
+            #reports-page .table td:nth-child(2) {
+                width: 1% !important;
+                min-width: 78px !important;
+                white-space: nowrap !important;
+                padding-left: 8px !important;
+                padding-right: 8px !important;
+                text-align: left !important;
+            }
+
+            #dashboard-page .table th:nth-child(3),
+            #dashboard-page .table td:nth-child(3),
+            #reports-page .table th:nth-child(3),
+            #reports-page .table td:nth-child(3) {
+                width: 1% !important;
+                min-width: 82px !important;
+                white-space: nowrap !important;
+                padding-left: 8px !important;
+                padding-right: 8px !important;
+                text-align: center !important;
+            }
+
+            #dashboard-page .table th:nth-child(4),
+            #dashboard-page .table td:nth-child(4),
+            #reports-page .table th:nth-child(4),
+            #reports-page .table td:nth-child(4) {
+                width: 1% !important;
+                min-width: 96px !important;
+                white-space: nowrap !important;
+                padding-left: 8px !important;
+                padding-right: 8px !important;
+                text-align: left !important;
+            }
+
+            #dashboard-page .table th:nth-child(5),
+            #dashboard-page .table td:nth-child(5),
+            #reports-page .table th:nth-child(5),
+            #reports-page .table td:nth-child(5) {
+                width: 1% !important;
+                min-width: 64px !important;
+                white-space: nowrap !important;
+                padding-left: 8px !important;
+                padding-right: 8px !important;
+                text-align: right !important;
+            }
+
+            #dashboard-page .table th:nth-child(6),
+            #dashboard-page .table td:nth-child(6),
+            #reports-page .table th:nth-child(6),
+            #reports-page .table td:nth-child(6) {
+                width: auto !important;
+                white-space: nowrap !important;
+                padding-left: 8px !important;
+                padding-right: 8px !important;
+            }
+
+            #dashboard-page .table th:nth-child(7),
+            #dashboard-page .table td:nth-child(7),
+            #reports-page .table th:nth-child(7),
+            #reports-page .table td:nth-child(7),
+            #dashboard-page .table th.actions-header,
+            #reports-page .table th.actions-header {
+                width: 1% !important;
+                white-space: nowrap !important;
+                padding-left: 8px !important;
+                padding-right: 8px !important;
+            }
 </style>
 
   <script>
