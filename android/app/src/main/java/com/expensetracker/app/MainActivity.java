@@ -475,7 +475,9 @@ public final class MainActivity extends ComponentActivity {
 
         setupConnectivityMonitoring();
         internetAvailable = isNetworkAvailable();
-        webView.loadUrl(APP_URL);
+        // Load live Vercel app when online so future updates appear automatically without reinstalling;
+        // fall back to bundled offline asset when no internet connection is available.
+        webView.loadUrl(internetAvailable ? REMOTE_APP_URL : APP_URL);
     }
 
     private void launchPhotoChooser(FileChooserParams params, boolean cameraPermissionGranted) {
@@ -715,7 +717,7 @@ public final class MainActivity extends ComponentActivity {
         if (pageLoaded) {
             webView.reload();
         } else {
-            webView.loadUrl(APP_URL);
+            webView.loadUrl(isNetworkAvailable() ? REMOTE_APP_URL : APP_URL);
         }
     }
 
