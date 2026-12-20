@@ -644,23 +644,37 @@ Expense Tracker Pro: 2026 JavaScript Code
         loadAdminUsersList();
     }
 
-    function loadAdminUsersList() {
+    function loadAdminUsersList(forceRefresh = false) {
         const tbody = document.getElementById('admin-users-tbody');
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Loading users...</td></tr>';
 
         const renderRows = (users) => {
-            const allRows = (typeof allExpenseData !== 'undefined' && Array.isArray(allExpenseData)) ? allExpenseData : [];
+            const cachedAll = window.expenseCache ? window.expenseCache.get('all_data') : null;
+            const allRows = (typeof allExpenseData !== 'undefined' && Array.isArray(allExpenseData) && allExpenseData.length > 0)
+                ? allExpenseData
+                : (cachedAll && Array.isArray(cachedAll.allExpenses) && cachedAll.allExpenses.length > 0)
+                    ? cachedAll.allExpenses
+                    : [];
+            const monthRows = (!allRows.length && typeof expenseData !== 'undefined' && Array.isArray(expenseData)) ? expenseData : [];
+
             const counts = {};
             const totals = {};
-            allRows.forEach(r => {
-                const owner = String(r[6] || 'Unknown').trim().toLowerCase();
-                counts[owner] = (counts[owner] || 0) + 1;
-                totals[owner] = (totals[owner] || 0) + (parseFloat(r[3]) || 0);
-            });
+            if (allRows.length > 0) {
+                allRows.forEach(r => {
+                    const owner = String(r[6] || 'Unknown').trim().toLowerCase();
+                    counts[owner] = (counts[owner] || 0) + 1;
+                    totals[owner] = (totals[owner] || 0) + (parseFloat(r[3]) || 0);
+                });
+            } else {
+                monthRows.forEach(r => {
+                    const owner = String(r[7] || 'Unknown').trim().toLowerCase();
+                    counts[owner] = (counts[owner] || 0) + 1;
+                    totals[owner] = (totals[owner] || 0) + (parseFloat(r[5]) || 0);
+                });
+            }
 
             if (!users || users.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No registered users found.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No registered users found.</td></tr>';
                 return;
             }
 
@@ -690,13 +704,23 @@ Expense Tracker Pro: 2026 JavaScript Code
             }).join('');
         };
 
+        // 1. Instant 0ms render from cache
+        const cachedUsers = window.expenseCache ? window.expenseCache.get('admin_users_list') : null;
+        if (cachedUsers && Array.isArray(cachedUsers) && cachedUsers.length > 0 && !forceRefresh) {
+            renderRows(cachedUsers);
+        } else {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin me-2"></i>Loading users...</td></tr>';
+        }
+
+        // 2. Fetch fresh list in background (or on refresh)
         if (typeof google !== 'undefined' && google.script && google.script.run) {
             google.script.run
                 .withSuccessHandler((res) => {
                     if (res && res.success) {
+                        if (window.expenseCache) window.expenseCache.set('admin_users_list', res.users);
                         renderRows(res.users);
-                    } else {
-                        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-4">${escapeHtml((res && res.error) || 'Failed to load users.')}</td></tr>`;
+                    } else if (!cachedUsers) {
+                        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-3">${escapeHtml((res && res.error) || 'Failed to load users.')}</td></tr>`;
                     }
                 })
                 .withFailureHandler((err) => {
