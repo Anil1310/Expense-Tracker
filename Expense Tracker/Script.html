@@ -531,10 +531,11 @@ Expense Tracker Pro: 2026 JavaScript Code
         if (adminControls) {
             adminControls.style.display = isAdm ? 'inline-flex' : 'none';
         }
-        // Strictly hide the "All Users" dropdown & dashboard search bar on Android APK & mobile view (keep on desktop)
+        // Admin sees both "All Users" dropdown and "Users" button on BOTH desktop and mobile;
+        // Standard Users see ONLY the search bar.
         const userFilter = document.getElementById('admin-user-filter');
         if (userFilter) {
-            if (isAdm && !isMob) {
+            if (isAdm) {
                 userFilter.style.removeProperty('display');
             } else {
                 userFilter.style.setProperty('display', 'none', 'important');
@@ -542,11 +543,7 @@ Expense Tracker Pro: 2026 JavaScript Code
         }
         const searchWrapper = document.querySelector('#dashboard-page .search-wrapper');
         if (searchWrapper) {
-            if (!isMob) {
-                searchWrapper.style.removeProperty('display');
-            } else {
-                searchWrapper.style.setProperty('display', 'none', 'important');
-            }
+            searchWrapper.style.removeProperty('display');
         }
         // Hide Database nav link (and collapse submenu) for standard users
         const dbNavItem = document.getElementById('databaseNavItem');

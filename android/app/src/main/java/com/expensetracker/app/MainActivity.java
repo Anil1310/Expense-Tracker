@@ -74,6 +74,7 @@ public final class MainActivity extends ComponentActivity {
     private boolean portalLoadFailed;
     private boolean portalLoadInProgress;
     private boolean appReadySignaled;
+    private boolean fellBackToLocalAsset;
     private Runnable loadingFallbackRunnable;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ActivityResultLauncher<Intent> speechRecognitionLauncher;
@@ -286,6 +287,13 @@ public final class MainActivity extends ComponentActivity {
                     WebResourceError error) {
                 super.onReceivedError(view, request, error);
                 if (request != null && request.isForMainFrame()) {
+                    String failingUrl = request.getUrl() != null ? request.getUrl().toString() : "";
+                    if (!fellBackToLocalAsset && failingUrl.startsWith(REMOTE_APP_URL)) {
+                        fellBackToLocalAsset = true;
+                        webView.getSettings().setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
+                        webView.loadUrl(APP_URL);
+                        return;
+                    }
                     showPortalLoadFailure();
                 }
             }
@@ -475,11 +483,16 @@ public final class MainActivity extends ComponentActivity {
 
         setupConnectivityMonitoring();
         internetAvailable = isNetworkAvailable();
-        // Always fetch the latest live web app when online (bypassing stale WebView HTTP cache)
-        // so any pushed changes reflect immediately without rebuilding/reinstalling the APK.
-        webView.getSettings().setCacheMode(
-                internetAvailable ? WebSettings.LOAD_NO_CACHE : WebSettings.LOAD_CACHE_ELSE_NETWORK);
-        webView.loadUrl(internetAvailable ? REMOTE_APP_URL : APP_URL);
+        // Always clear stale WebView cache and fetch the latest live Vercel app first
+        // (with cache-busting timestamp). Only fall back to bundled offline asset on load error.
+        fellBackToLocalAsset = false;
+        webView.clearCache(true);
+        webView.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
+        webView.loadUrl(getLiveAppUrl());
+    }
+
+    private String getLiveAppUrl() {
+        return REMOTE_APP_URL + "?t=" + System.currentTimeMillis();
     }
 
     private void launchPhotoChooser(FileChooserParams params, boolean cameraPermissionGranted) {
@@ -716,13 +729,13 @@ public final class MainActivity extends ComponentActivity {
         if (loadingScreen != null) {
             loadingScreen.setVisibility(View.VISIBLE);
         }
-        boolean online = isNetworkAvailable();
-        webView.getSettings().setCacheMode(
-                online ? WebSettings.LOAD_NO_CACHE : WebSettings.LOAD_CACHE_ELSE_NETWORK);
-        if (pageLoaded) {
-            webView.reload();
+        fellBackToLocalAsset = false;
+        webView.clearCache(true);
+        webView.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
+        if (pageLoaded && !APP_URL.equals(webView.getUrl())) {
+            webView.loadUrl(getLiveAppUrl());
         } else {
-            webView.loadUrl(online ? REMOTE_APP_URL : APP_URL);
+            webView.loadUrl(getLiveAppUrl());
         }
     }
 
