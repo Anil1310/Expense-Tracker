@@ -475,8 +475,10 @@ public final class MainActivity extends ComponentActivity {
 
         setupConnectivityMonitoring();
         internetAvailable = isNetworkAvailable();
-        // Load live Vercel app when online so future updates appear automatically without reinstalling;
-        // fall back to bundled offline asset when no internet connection is available.
+        // Always fetch the latest live web app when online (bypassing stale WebView HTTP cache)
+        // so any pushed changes reflect immediately without rebuilding/reinstalling the APK.
+        webView.getSettings().setCacheMode(
+                internetAvailable ? WebSettings.LOAD_NO_CACHE : WebSettings.LOAD_CACHE_ELSE_NETWORK);
         webView.loadUrl(internetAvailable ? REMOTE_APP_URL : APP_URL);
     }
 
@@ -714,10 +716,13 @@ public final class MainActivity extends ComponentActivity {
         if (loadingScreen != null) {
             loadingScreen.setVisibility(View.VISIBLE);
         }
+        boolean online = isNetworkAvailable();
+        webView.getSettings().setCacheMode(
+                online ? WebSettings.LOAD_NO_CACHE : WebSettings.LOAD_CACHE_ELSE_NETWORK);
         if (pageLoaded) {
             webView.reload();
         } else {
-            webView.loadUrl(isNetworkAvailable() ? REMOTE_APP_URL : APP_URL);
+            webView.loadUrl(online ? REMOTE_APP_URL : APP_URL);
         }
     }
 
