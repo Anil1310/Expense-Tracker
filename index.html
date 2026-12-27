@@ -11156,7 +11156,7 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
-          Are you sure you want to delete?! This action can't be undone.
+          Remove this expense from the month and reports? You can restore it from the Recycle Bin.
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -12726,7 +12726,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                 } else if (task.action === "update") {
                     runner.updateEntry(task.payload);
                 } else if (task.action === "delete") {
-                    runner.deleteEntry(task.payload.uniqueId, task.payload.month);
+                    runner.deleteEntry(task.payload.uniqueId, task.payload.month, getRequestingUserPayload(), task.payload.year);
                 } else {
                     resolve(null);
                 }
@@ -13303,7 +13303,9 @@ Expense Tracker Pro: 2026 JavaScript Code
     }
 
     // Load monthly data
+    let monthRequestId = 0;
     function loadMonth(month, isBackground = false, forceRefresh = false) {
+        const requestId = ++monthRequestId;
         currentDashboardPage = 1;
         const targetMonth = month || CURRENT_MONTH;
         CURRENT_MONTH = targetMonth; // Update context for all table actions
@@ -13353,6 +13355,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                 if (!isAll && typeof google !== 'undefined' && google.script && google.script.run) {
                     google.script.run
                         .withSuccessHandler((fresh) => {
+                            if (requestId !== monthRequestId) return;
                             const res = fresh && fresh.result ? fresh.result : fresh;
                             if (res && !res.error && res.tableData) {
                                 if (window.expenseCache) window.expenseCache.set(cacheKey, res);
@@ -13375,6 +13378,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                     if (!isAll && typeof google !== 'undefined' && google.script && google.script.run) {
                         google.script.run
                             .withSuccessHandler((fresh) => {
+                                if (requestId !== monthRequestId) return;
                                 const res = fresh && fresh.result ? fresh.result : fresh;
                                 if (res && !res.error && res.tableData) {
                                     if (window.expenseCache) window.expenseCache.set(cacheKey, res);
@@ -13399,6 +13403,7 @@ Expense Tracker Pro: 2026 JavaScript Code
             if (isAll) {
                 google.script.run
                     .withSuccessHandler((allData) => {
+                        if (requestId !== monthRequestId) return;
                         const res = allData && allData.result ? allData.result : allData;
                         if (window.expenseCache) window.expenseCache.set('all_data', res);
                         const derived = extractMonthlyDataFromAllData(res?.allExpenses || [], 'All', CURRENT_YEAR || 2026);
@@ -13412,6 +13417,7 @@ Expense Tracker Pro: 2026 JavaScript Code
             } else {
                 google.script.run
                     .withSuccessHandler((data) => {
+                        if (requestId !== monthRequestId) return;
                         const res = data && data.result ? data.result : data;
                         if (window.expenseCache) window.expenseCache.set(cacheKey, res);
                         handleMonthData(res);
@@ -13587,7 +13593,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                 deleteBtn.className = 'action-btn text-danger';
                 deleteBtn.innerHTML = '<i class="fas fa-trash"></i>';
                 deleteBtn.title = 'Delete Entry';
-                deleteBtn.onclick = () => openDeleteModal(uniqueId, CURRENT_MONTH);
+                deleteBtn.onclick = () => openDeleteModal(uniqueId, MONTHS.includes(CURRENT_MONTH) ? CURRENT_MONTH : row[3], CURRENT_YEAR);
 
                 actionTd.appendChild(viewBtn);
                 actionTd.appendChild(editBtn);
@@ -13669,7 +13675,7 @@ Expense Tracker Pro: 2026 JavaScript Code
             deleteBtn.className = 'action-btn text-danger';
             deleteBtn.innerHTML = '<i class="fas fa-trash"></i>';
             deleteBtn.title = 'Delete Entry';
-            deleteBtn.onclick = () => openDeleteModal(uniqueId, CURRENT_MONTH);
+            deleteBtn.onclick = () => openDeleteModal(uniqueId, MONTHS.includes(CURRENT_MONTH) ? CURRENT_MONTH : row[3], CURRENT_YEAR);
             actionTd.appendChild(editBtn);
             actionTd.appendChild(deleteBtn);
             fragment.appendChild(tr);
@@ -13789,7 +13795,7 @@ Expense Tracker Pro: 2026 JavaScript Code
             deleteBtn.className = 'action-btn text-danger';
             deleteBtn.innerHTML = '<i class="fas fa-trash"></i>';
             deleteBtn.title = 'Delete Entry';
-            deleteBtn.onclick = () => { window.pendingDeleteUniqueId = uniqueIdValue; window.pendingDeleteMonth = monthName; };
+            deleteBtn.onclick = () => openDeleteModal(uniqueIdValue, monthName, item.year);
             actionTd.appendChild(viewBtn);
             actionTd.appendChild(editBtn);
             actionTd.appendChild(deleteBtn);
@@ -15016,16 +15022,9 @@ Expense Tracker Pro: 2026 JavaScript Code
 
                 const deleteBtn = document.createElement('button');
                 deleteBtn.className = 'action-btn text-danger';
-                deleteBtn.setAttribute('data-bs-toggle', 'modal');
-                deleteBtn.setAttribute('data-bs-target', '#confirmationModal');
                 deleteBtn.innerHTML = '<i class="fas fa-trash"></i>';
                 deleteBtn.title = 'Delete Entry';
-                // Set the pending ID for reports too
-                deleteBtn.onclick = () => {
-                    window.pendingDeleteUniqueId = uniqueIdValue;
-                    window.pendingDeleteMonth = monthName;
-                    console.log("Setting pending report delete:", uniqueIdValue);
-                };
+                deleteBtn.onclick = () => openDeleteModal(uniqueIdValue, monthName, item.year);
 
                 actionTd.appendChild(viewBtn);
                 actionTd.appendChild(editBtn);
@@ -15536,7 +15535,7 @@ Expense Tracker Pro: 2026 JavaScript Code
 <button class="btn btn-outline-primary" style="padding: 0.15rem 0.3rem; font-size: 0.7rem;" onclick="editEntry('${uniqueId}', '${month}')">
 <i class="fas fa-edit"></i>
 </button>
-<button class="btn btn-outline-danger" style="padding: 0.15rem 0.3rem; font-size: 0.7rem;" onclick="deleteEntry('${uniqueId}', '${month}')">
+<button class="btn btn-outline-danger" style="padding: 0.15rem 0.3rem; font-size: 0.7rem;" onclick="openDeleteModal('${uniqueId}', '${month}')">
 <i class="fas fa-trash"></i>
 </button>
 </td>
@@ -16357,7 +16356,10 @@ Expense Tracker Pro: 2026 JavaScript Code
             .getEntryByUniqueId(uniqueId, month);
     }
 
-    window.openDeleteModal = function (uniqueId, month) {
+    let deletingExpense = false;
+    window.openDeleteModal = function (uniqueId, month, year) {
+        if (deletingExpense) return;
+        window.pendingDeleteYear = year;
         window.pendingDeleteUniqueId = uniqueId;
         window.pendingDeleteMonth = month;
         console.log("Opening delete modal for:", uniqueId, "Month:", month);
@@ -16373,103 +16375,42 @@ Expense Tracker Pro: 2026 JavaScript Code
     }
 
     window.confirmActualDelete = function () {
-        if (!window.pendingDeleteUniqueId || !window.pendingDeleteMonth) return;
+        if (deletingExpense || !window.pendingDeleteUniqueId || !window.pendingDeleteMonth) return;
+        const uid = window.pendingDeleteUniqueId;
+        const month = window.pendingDeleteMonth;
+        const year = window.pendingDeleteYear;
+        const user = getRequestingUserPayload();
+        const runner = window.google?.script?.run;
+        if (!runner || !user || !navigator.onLine) {
+            showModernToast("Cannot delete", "Sign in and connect to the internet first.", "error", 4000);
+            return;
+        }
 
-        const uidToDelete = window.pendingDeleteUniqueId;
-        const monthToDelete = window.pendingDeleteMonth;
-
-        // 1. INSTANT MODAL DISMISSAL: Close modal immediately (0ms user wait)
-        if (deleteModalInstance) {
-            deleteModalInstance.hide();
-        } else {
-            const modalEl = document.getElementById('confirmationModal');
-            if (modalEl) {
-                const modal = bootstrap.Modal.getInstance(modalEl);
-                if (modal) modal.hide();
+        const button = document.getElementById('confirmDeleteBtn');
+        deletingExpense = true;
+        button.disabled = true;
+        button.textContent = 'Deleting…';
+        function finish(error) {
+            deletingExpense = false;
+            button.disabled = false;
+            button.textContent = 'Delete';
+            deleteModalInstance?.hide();
+            window.pendingDeleteUniqueId = null;
+            window.pendingDeleteMonth = null;
+            allExpenseData = [];
+            enhancedAllData = [];
+            window.expenseCache?.invalidateAll();
+            if (error) {
+                showModernToast("Deletion not confirmed", error.message || String(error), "error", 5000);
+            } else {
+                showModernToast("Moved to Recycle Bin", uid + " removed from " + month, "success", 2500);
             }
+            autoRefreshData(true);
         }
-
-        // 2. OPTIMISTIC UI REMOVAL: Remove row and update totals immediately
-        let deletedItemData = null;
-
-        // A) If on Dashboard:
-        if (typeof expenseData !== 'undefined' && Array.isArray(expenseData)) {
-            const idx = expenseData.findIndex(r => r && String(r[1]).trim() === String(uidToDelete).trim());
-            if (idx > -1) {
-                deletedItemData = expenseData[idx];
-                expenseData.splice(idx, 1);
-                renderDashboardTable(expenseData);
-
-                // Update dashboard stat cards immediately
-                const amt = parseFloat(deletedItemData[5]) || 0;
-                const totalExpensesEl = document.getElementById('total-expenses');
-                if (totalExpensesEl) {
-                    const curTotal = parseFloat(totalExpensesEl.textContent.replace(/[^\d.-]/g, '')) || 0;
-                    animateValue(totalExpensesEl, Math.max(0, curTotal - amt), 'currency');
-                }
-                const totalCategoriesEl = document.getElementById('total-categories');
-                if (totalCategoriesEl) {
-                    const cats = new Set(expenseData.map(r => r[4]).filter(Boolean));
-                    animateValue(totalCategoriesEl, cats.size, 'integer');
-                }
-                const totalDaysEl = document.getElementById('total-days');
-                if (totalDaysEl) {
-                    const days = new Set(expenseData.map(r => r[2]).filter(Boolean));
-                    animateValue(totalDaysEl, days.size, 'integer');
-                }
-            }
-        }
-
-        // B) If on Reports page:
-        if (typeof enhancedAllData !== 'undefined' && Array.isArray(enhancedAllData)) {
-            const repIdx = enhancedAllData.findIndex(r => r && String(r.id).trim() === String(uidToDelete).trim());
-            if (repIdx > -1) {
-                enhancedAllData.splice(repIdx, 1);
-                if (typeof enhancedFilterReports === 'function') {
-                    enhancedFilterReports();
-                }
-            }
-        }
-
-        // C) Invalidate cache
-        if (window.expenseCache) {
-            window.expenseCache.invalidateAll();
-        }
-
-        showModernToast("Record Deleted", `Removed ${uidToDelete}`, "success", 2500);
-
-        let user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.name : 'Unknown';
-        if (user.toLowerCase() === 'admin') {
-            user = 'Anil Chahar';
-        } else if (user.toLowerCase() === 'user') {
-            user = 'Radhika Chahar';
-        }
-
-        // 3. RUN BACKEND DELETE ASYNCHRONOUSLY
-        const runner = (typeof google !== 'undefined' && google.script && google.script.run)
-            ? google.script.run
-            : {
-                withSuccessHandler: function (cb) { this._s = cb; return this; },
-                withFailureHandler: function (cb) { this._f = cb; return this; },
-                deleteEntry: function () { setTimeout(() => this._s({ success: true }), 300); }
-            };
-
-        runner
-            .withSuccessHandler((response) => {
-                if (!response || !response.success) {
-                    showModernToast("Delete Sync Issue", "Entry deleted locally but server reported: " + (response ? response.error : "Unknown"), "warning", 4000);
-                    autoRefreshData();
-                }
-            })
-            .withFailureHandler((err) => {
-                console.error("Delete background error:", err);
-                showModernToast("Sync Error", "Could not complete delete on server. Please check network.", "error", 4000);
-                autoRefreshData();
-            })
-            .deleteEntry(uidToDelete, monthToDelete, getRequestingUserPayload() || user);
-
-        window.pendingDeleteUniqueId = null;
-        window.pendingDeleteMonth = null;
+        runner.withSuccessHandler(response => {
+            finish(response?.success === true ? null : response?.error || "Refresh and check the expense.");
+        }).withFailureHandler(err => finish(err || "Connection failed. Check the expense."))
+          .deleteEntry(uid, month, user, year || null);
     }
 
     // Export functions
@@ -17456,17 +17397,19 @@ Expense Tracker Pro: 2026 JavaScript Code
                 <td style="padding:9px 6px; color:#6b7280;">${row.deletedBy || '-'}</td>
                 <td style="padding:9px 6px; color:#9ca3af; font-size:0.72rem;">${deletedAt}</td>
                 <td style="padding:9px 6px; text-align:center;">
-                    <button class="btn btn-sm" onclick="restoreEntryFromTrash('${row.uniqueId}', this)"
+                    <button class="btn btn-sm"
                         style="background:linear-gradient(135deg,#10b981,#059669);color:white;border:none;border-radius:6px;padding:3px 10px;font-size:0.72rem;font-weight:700;">
                         <i class="fas fa-undo me-1"></i>Restore
                     </button>
                 </td>
             `;
+            const restoreButton = tr.querySelector('button');
+            restoreButton.onclick = () => restoreEntryFromTrash(row.uniqueId, restoreButton, row.deletedAt);
             tbody.appendChild(tr);
         });
     }
 
-    function restoreEntryFromTrash(uniqueId, btn) {
+    function restoreEntryFromTrash(uniqueId, btn, deletedAt) {
         if (!uniqueId) return;
         const originalHTML = btn.innerHTML;
         btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
@@ -17492,8 +17435,10 @@ Expense Tracker Pro: 2026 JavaScript Code
                         }, 400);
                     }
                     showAlert(`✅ Entry restored to ${response.month || 'original month'} successfully!`, 'success');
+                    allExpenseData = [];
+                    enhancedAllData = [];
                     if (window.expenseCache) window.expenseCache.invalidateAll();
-                    autoRefreshData();
+                    autoRefreshData(true);
                 } else {
                     btn.innerHTML = originalHTML;
                     btn.disabled = false;
@@ -17505,7 +17450,7 @@ Expense Tracker Pro: 2026 JavaScript Code
                 btn.disabled = false;
                 handleError(err);
             })
-            .restoreEntry(uniqueId, getRequestingUserPayload());
+            .restoreEntry(uniqueId, getRequestingUserPayload(), deletedAt);
     }
     // ─────────────────────────────────────────────────────────────────────────
 

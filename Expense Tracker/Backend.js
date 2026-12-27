@@ -1291,182 +1291,118 @@ function updateEntry(entryData) {
 }
 
 
-/**
-* Deletes an entry based on its Unique ID from both sheets.
-* This version performs a hard delete from the current month and Data sheets.
-* @param {string} uniqueId - The unique ID of the row to delete.
-* @param {string} month - The sheet name.
-* @returns {Object} A success or error message.
-*/
-function deleteEntry(uniqueId, month, user) {
+// IDs include a monthly serial and item name, so they can recur in other months.
+function expenseYear_(date) {
+    return date instanceof Date ? String(date.getFullYear()) : (String(date).match(/\b(?:19|20)\d{2}\b/) || [''])[0];
+}
+
+function expenseRows_(sheet, uid, width = 8) {
+    if (!sheet) throw new Error('An expense sheet is unavailable.');
+    const count = sheet.getLastRow() - 1;
+    if (count < 1) return [];
+    return sheet.getRange(2, 2, count, 1).getValues().flatMap(([id], i) =>
+        String(id).trim() === uid
+            ? [{ index: i + 2, row: sheet.getRange(i + 2, 1, 1, width).getValues()[0] }]
+            : []);
+}
+
+function sameExpense_(row, source) {
+    if (String(row[3]).trim() !== String(source[3]).trim()) return false;
+    const year = expenseYear_(row[2]);
+    if (!year || !expenseYear_(source[2])) throw new Error('Cannot verify the expense year.');
+    if (year !== expenseYear_(source[2])) return false;
+    if (String(row[7]).trim().toLowerCase() !== String(source[7]).trim().toLowerCase()
+        || Number(row[5]) !== Number(source[5])) {
+        throw new Error('Conflicting expense records. Check the owner and amount before retrying.');
+    }
+    return true;
+}
+
+function changeExpenseState_(operation) {
+    const lock = LockService.getScriptLock();
     try {
+        lock.waitLock(20000);
+        return operation();
+    } catch (error) {
+        console.error(error);
+        return { error: error.message };
+    } finally {
+        if (lock.hasLock()) lock.releaseLock();
+    }
+}
+
+function deleteEntry(uniqueId, month, user, year) {
+    return changeExpenseState_(() => {
+        const uid = String(uniqueId || '').trim();
+        if (!uid || !MONTHS.includes(month) || !user) return { error: 'Select a month and sign in to delete.' };
         const ss = SpreadsheetApp.openById(MAIN_ID);
         const sheet = ss.getSheetByName(month);
-        if (!sheet) throw new Error(`Sheet "${month}" not found.`);
-
-        const lastRow = sheet.getLastRow();
-        if (lastRow <= 1) return { error: `Entry ${uniqueId} not found in ${month} sheet.` };
-
-        // Fast search Column B (Unique ID) only instead of reading whole sheet
-        const uids = sheet.getRange(1, 2, lastRow, 1).getValues();
-        const targetUid = String(uniqueId).trim();
-        let rowIndexToDelete = -1;
-        for (let i = 1; i < uids.length; i++) {
-            if (String(uids[i][0]).trim() === targetUid) {
-                rowIndexToDelete = i + 1; // 1-based index
-                break;
-            }
+        const matches = expenseRows_(sheet, uid).filter(({row}) => !year || expenseYear_(row[2]) === String(year));
+        if (matches.length !== 1) return { error: 'Expense missing or ambiguous. Refresh the month and check the entry.' };
+        const { row, index } = matches[0];
+        if (String(row[3]).trim() !== month || !expenseYear_(row[2]) || !entryBelongsToUser(row[7], user)) {
+            return { error: 'Cannot verify the month, year or owner of this expense.' };
         }
-
-        if (rowIndexToDelete > -1) {
-            // Read only row data for trash
-            const rowData = sheet.getRange(rowIndexToDelete, 1, 1, Math.min(8, sheet.getLastColumn())).getValues()[0];
-            const rowOwner = rowData[7] ? String(rowData[7]).trim() : '';
-
-            // Enforce ownership for non-admin users
-            if (user && !isAdminUser(user) && !entryBelongsToUser(rowOwner, user)) {
-                return { error: "Access denied: You can only delete your own entries." };
-            }
-
-            // Move to Trash (fast)
-            try {
-                let trashSheet = ss.getSheetByName("Trash");
-                if (!trashSheet) {
-                    trashSheet = ensureTrashSheet(ss);
-                }
-                const deletedByName = (typeof user === 'object' && user) ? (user.name || user.username || 'Unknown') : (user || "System/Unknown");
-                const trashRow = [
-                    ...rowData.slice(0, 8),
-                    deletedByName,
-                    new Date(),
-                    month
-                ];
-                trashSheet.appendRow(trashRow);
-            } catch (trashErr) {
-                console.warn("Trash move warning:", trashErr);
-            }
-
-            sheet.deleteRow(rowIndexToDelete);
-
-            // Fast delete from Data sheet by searching Column B only
-            try {
-                const consolidatedSheet = ss.getSheetByName("Data");
-                if (consolidatedSheet) {
-                    const dataLastRow = consolidatedSheet.getLastRow();
-                    if (dataLastRow > 1) {
-                        const dataUids = consolidatedSheet.getRange(1, 2, dataLastRow, 1).getValues();
-                        for (let j = 1; j < dataUids.length; j++) {
-                            if (String(dataUids[j][0]).trim() === targetUid) {
-                                consolidatedSheet.deleteRow(j + 1);
-                                break;
-                            }
-                        }
-                    }
-                }
-            } catch (dataErr) {
-                console.warn("Data delete warning:", dataErr);
-            }
-
-            // Fast delete from Master sheet in CONSOLIDATED_ID as well
-            try {
-                const masterSS = SpreadsheetApp.openById(CONSOLIDATED_ID);
-                if (masterSS) {
-                    const masterSheet = masterSS.getSheetByName("Master");
-                    if (masterSheet) {
-                        const mLastRow = masterSheet.getLastRow();
-                        if (mLastRow > 1) {
-                            const mUids = masterSheet.getRange(1, 2, mLastRow, 1).getValues();
-                            for (let m = 1; m < mUids.length; m++) {
-                                if (String(mUids[m][0]).trim() === targetUid) {
-                                    masterSheet.deleteRow(m + 1);
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            } catch (mDelErr) {
-                console.warn("Master delete warning:", mDelErr);
-            }
-
-            // Flush immediately so deletion appears in Google Sheets in real-time
+        const data = ss.getSheetByName('Data');
+        const master = SpreadsheetApp.openById(CONSOLIDATED_ID).getSheetByName('Master');
+        const copies = [data, master].map(target => ({
+            target, rows: expenseRows_(target, uid).filter(copy => sameExpense_(copy.row, row))
+        }));
+        const trash = ensureTrashSheet(ss);
+        const archived = expenseRows_(trash, uid, 11).some(copy =>
+            copy.row[10] === month && String(copy.row[2]) === String(row[2]) &&
+            String(copy.row[7]) === String(row[7]) && Number(copy.row[5]) === Number(row[5]) &&
+            String(copy.row[6]) === String(row[6]));
+        if (!archived) {
+            trash.appendRow([...row, user.name || user.username || String(user), new Date(), month]);
             SpreadsheetApp.flush();
-
-            // Log action passing existing ss
-            try {
-                logAction("DELETE", `Deleted record ${uniqueId} from ${month}`, uniqueId, user, ss);
-            } catch (logErr) {
-                console.warn("Log failed:", logErr);
-            }
-
-            return { success: true };
         }
 
-        return { error: `Entry ${uniqueId} not found in ${month} sheet.` };
-    } catch (e) {
-        console.error("Delete backend error:", e);
-        return { error: e.message };
-    }
-}
-
-/**
- * Restores an entry from the Trash sheet back to its original month sheet.
- * (Kept for compatibility with existing Trash data)
- */
-function restoreEntry(uniqueId, requestingUser) {
-    try {
-        const ss = SpreadsheetApp.openById(MAIN_ID);
-        const trashSheet = ss.getSheetByName("Trash");
-        if (!trashSheet) return { error: "Trash sheet not found." };
-
-        const trashData = trashSheet.getDataRange().getValues();
-        const rowIdx = trashData.findIndex((row, idx) =>
-            idx > 0 && String(row[1]).trim() === String(uniqueId).trim()
-        );
-
-        if (rowIdx === -1) return { error: `Entry ${uniqueId} not found in Trash.` };
-
-        const trashRow = trashData[rowIdx];
-        const rowOwner = trashRow[7] ? String(trashRow[7]).trim() : '';
-        if (requestingUser && !isAdminUser(requestingUser) && !entryBelongsToUser(rowOwner, requestingUser)) {
-            return { error: "Access denied: You can only restore your own entries." };
+        // Keep the monthly source available for retry until both report sheets are clear.
+        for (const { target, rows } of copies) {
+            for (const copy of rows.reverse()) target.deleteRow(copy.index);
         }
-        const origMonth = String(trashRow[10]).trim(); // col 11 = Original Month
-        const origRowData = trashRow.slice(0, 8);       // cols 1-8 = original entry
-        origRowData[4] = stripEmojiIcon(origRowData[4]);
-
-        // ── Restore to original month sheet ───────────────────────────────────
-        const destSheet = ensureSheetExists(ss, origMonth, [
-            "S.N", "Unique ID", "Date", "Month", "Item List",
-            "Amount", "Credit & Remark", "Admin"
-        ]);
-        destSheet.appendRow(origRowData);
-
-        // ── Restore to Data sheet ─────────────────────────────────────────────
-        const dataSheet = ss.getSheetByName("Data");
-        if (dataSheet) {
-            dataSheet.appendRow(origRowData);
-        }
-
-        // ── Remove from Trash ─────────────────────────────────────────────────
-        trashSheet.deleteRow(rowIdx + 1);
         SpreadsheetApp.flush();
-
-        try {
-            logAction("RESTORE", `Restored ${uniqueId} to ${origMonth}`, uniqueId, "System");
-        } catch (e) { /* ignore */ }
-
-        return { success: true, month: origMonth };
-
-    } catch (e) {
-        console.error("restoreEntry error:", e);
-        return { error: e.message };
-    }
+        sheet.deleteRow(index);
+        SpreadsheetApp.flush();
+        try { logAction('DELETE', `Deleted record ${uid} from ${month}`, uid, user, ss); }
+        catch (err) { console.warn(err); }
+        return { success: true, month, year: expenseYear_(row[2]) };
+    });
 }
 
-/**
- * Returns all rows currently in the Trash sheet.
- */
+function restoreEntry(uniqueId, requestingUser, deletedAt) {
+    return changeExpenseState_(() => {
+        const uid = String(uniqueId || '').trim();
+        if (!uid || !requestingUser) return { error: 'Sign in to restore an expense.' };
+        const ss = SpreadsheetApp.openById(MAIN_ID);
+        const trash = ss.getSheetByName('Trash');
+        const matches = expenseRows_(trash, uid, 11).filter(({row}) =>
+            (!deletedAt || String(row[9]) === deletedAt) && entryBelongsToUser(row[7], requestingUser));
+        if (matches.length !== 1) return { error: 'Refresh the Recycle Bin and select a single expense.' };
+        const {row, index} = matches[0];
+        const month = String(row[10]).trim();
+        if (!MONTHS.includes(month) || !expenseYear_(row[2])) return { error: 'Invalid archived month or year.' };
+        const master = SpreadsheetApp.openById(CONSOLIDATED_ID).getSheetByName('Master');
+        const targets = [ss.getSheetByName(month), ss.getSheetByName('Data'), master];
+        const missing = targets.filter(target => !expenseRows_(target, uid).some(copy => sameExpense_(copy.row, row)));
+        for (const target of missing) {
+            const values = row.slice(0, 8);
+            if (target === master) {
+                values[0] = master.getLastRow();
+                values.push('Expenses Tracker ' + expenseYear_(row[2]));
+            }
+            target.appendRow(values);
+        }
+        SpreadsheetApp.flush();
+        trash.deleteRow(index);
+        SpreadsheetApp.flush();
+        try { logAction('RESTORE', `Restored ${uid} to ${month}`, uid, requestingUser, ss); }
+        catch (err) { console.warn(err); }
+        return { success: true, month };
+    });
+}
+
 function getTrashData(requestingUser) {
     try {
         const ss = SpreadsheetApp.openById(MAIN_ID);
