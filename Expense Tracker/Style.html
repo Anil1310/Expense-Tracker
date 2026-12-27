@@ -4559,7 +4559,7 @@ Expense Tracker Pro: 2026 CSS Style Code
             gap: 12px !important;
         }
 
-        .header-actions button,
+        .header-actions button:not(.clear-notifications-header button),
         .header-actions .theme-toggle,
         .header-actions .refresh-btn-header,
         .header-actions .header-icon-btn {
@@ -4578,21 +4578,21 @@ Expense Tracker Pro: 2026 CSS Style Code
             margin: 0 !important;
         }
 
-        [data-theme="dark"] .header-actions button,
+        [data-theme="dark"] .header-actions button:not(.clear-notifications-header button),
         [data-theme="dark"] .header-actions .theme-toggle,
         [data-theme="dark"] .header-actions .refresh-btn-header,
         [data-theme="dark"] .header-actions .header-icon-btn {
             color: #cbd5e1 !important;
         }
 
-        .header-actions button:active,
+        .header-actions button:not(.clear-notifications-header button):active,
         .header-actions .theme-toggle:active,
         .header-actions .refresh-btn-header:active,
         .header-actions .header-icon-btn:active {
             background: rgba(0, 0, 0, 0.06) !important;
         }
 
-        [data-theme="dark"] .header-actions button:active,
+        [data-theme="dark"] .header-actions button:not(.clear-notifications-header button):active,
         [data-theme="dark"] .header-actions .theme-toggle:active,
         [data-theme="dark"] .header-actions .refresh-btn-header:active,
         [data-theme="dark"] .header-actions .header-icon-btn:active {
@@ -4938,7 +4938,7 @@ Expense Tracker Pro: 2026 CSS Style Code
             gap: 4px;
         }
 
-        .header-actions button {
+        .header-actions button:not(.clear-notifications-header button) {
             width: 100%;
             justify-content: center;
         }
@@ -6616,18 +6616,18 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
             border: 1px solid #ffffff !important;
         }
 
-        .clear-notifications-header {
-            display: block !important;
+        .clear-notifications-header button {
+            flex: none;
+            width: auto;
+            min-height: 32px;
+            white-space: nowrap;
+            font-size: 0.8rem !important;
+            background: #ffc107 !important;
+            color: #111 !important;
         }
 
-        .clear-notifications-header .clear-text {
-            display: none !important;
-        }
-
-        .clear-notifications-header .clear-icon {
-            display: inline-block !important;
-            font-size: 0.68rem !important;
-            margin: 0 !important;
+        .clear-notifications-header button i {
+            font-size: 0.72rem !important;
         }
 
         /* Mobile Notification Dropdown Overrides */
@@ -8202,7 +8202,7 @@ MONTHS SUBMENU - UPDATED FOR ALL 12 MONTHS
             flex-wrap: nowrap !important;
         }
 
-        #reports-page .header-actions button,
+        #reports-page .header-actions button:not(.clear-notifications-header button),
         #reports-page .header-actions .header-icon-btn,
         #reports-page .header-actions .theme-toggle,
         #reports-page .header-actions .refresh-btn-header,
